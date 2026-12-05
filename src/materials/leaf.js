@@ -18,6 +18,12 @@ import { leafLayout, leafAspect } from './layout.js';
 // clumps share the twig shading path (per-leaf tint gradient)
 const KINDS = { broadleaf: 0, needles: 1, fir: 1, frond: 2, blade: 3, twig: 4, clump: 4 };
 
+// How far a card's roughness goes toward 1 because it stands for many leaves or needles turned
+// every way. One of them may be glossy; the mass of them, at the size a card is seen, is not: what
+// its normal map cannot hold there belongs in the roughness (as when normal maps are mip-mapped),
+// or the top of a crown shows one broad pale highlight.
+const MASS = { twig: 0.3, needles: 0.3, fir: 0.6, clump: 0.7 };
+
 // ---------------------------------------------------------------------------
 // Stage 1: vector layers
 
@@ -108,10 +114,12 @@ function imageDir(map, x, y) {
 function stackShape(layers, path, map, tintValue, shadow = 1, tilt = [0, 0]) {
   const o = layers.occl.ctx;
   o.save();
-  o.shadowColor = `rgba(0,0,0,${0.75 * shadow})`;
-  o.shadowBlur = Math.max(2, 0.06 * map.unit);
-  o.shadowOffsetX = 0.012 * map.unit;
-  o.shadowOffsetY = 0.02 * map.unit;
+  if (shadow > 0) {
+    o.shadowColor = `rgba(0,0,0,${0.75 * shadow})`;
+    o.shadowBlur = Math.max(2, 0.06 * map.unit);
+    o.shadowOffsetX = 0.012 * map.unit;
+    o.shadowOffsetY = 0.02 * map.unit;
+  }
   o.fillStyle = '#fff';
   o.fill(path);
   o.restore();
@@ -132,9 +140,12 @@ function stackShape(layers, path, map, tintValue, shadow = 1, tilt = [0, 0]) {
 
 const clamp255 = (x) => Math.min(255, Math.max(0, x));
 
-/** One leaf blade with petiole and veins. `tone` shifts its tint: young leaves at shoot tips are lighter. */
+/**
+ * One leaf blade with petiole and veins. `tone` shifts its tint: young leaves at shoot tips are
+ * lighter. `shadow`: how strongly it shades what lies below it (0: a leaf of the lowest layer).
+ */
 /** @param {ReturnType<typeof cellMapper>} map */
-function drawBroadleaf(layers, map, p, aspect, rng, tone = 0) {
+function drawBroadleaf(layers, map, p, aspect, rng, tone = 0, shadow = 1) {
   const pet = p.petiole;
   const bladeLen = 1 - pet - 0.01;
   const q = 0.55 + 0.9 * p.tip;
@@ -147,7 +158,8 @@ function drawBroadleaf(layers, map, p, aspect, rng, tone = 0) {
   const lobePhase = rng.range(-0.08, 0.08);
   const lobeJitter = Array.from({ length: 12 }, () => 1 + rng.signed() * 0.25);
   const toothPhase = rng.next();
-  const N = 200;
+  // outline steps by the blade's size on the canvas (a multiple of 20: the fold below strides it)
+  const N = Math.min(200, Math.max(40, 20 * Math.round((map.unit * bladeLen) / 20)));
 
   const yAt = (s) => pet + s * bladeLen;
   const cx = (s) => bend * s * s;
@@ -186,7 +198,11 @@ function drawBroadleaf(layers, map, p, aspect, rng, tone = 0) {
   const k = p.leafTilt ?? 1;
   const roll = tr.signed() * 0.5 * k, pitch = tr.signed() * 0.32 * k, fold = (0.14 + tr.next() * 0.18) * k;
   const slope = (side) => [ax[0] * (roll - side * fold) + ay[0] * pitch, ax[1] * (roll - side * fold) + ay[1] * pitch];
-  stackShape(layers, outline, map, Math.min(1, Math.max(0, 0.15 + rng.next() * 0.7 + tone)), 1, slope(1));
+  // (in a bough of a hundred leaves each one's own shade is kept small: seen from some way off,
+  // light and dark leaves side by side are a flicker, while the bough's own light and shade,
+  // dark inside and light at its tips, reads as its form)
+  const own = (rng.next() - 0.5) * (p.kind === 'clump' ? 0.3 : 0.7);
+  stackShape(layers, outline, map, Math.min(1, Math.max(0, 0.5 + own + tone)), shadow, slope(1));
   const left = new Path2D();
   for (let i = 0; i <= N; i += 4) {
     const P = map.P(cx(i / N) - hw(i / N, -1), yAt(i / N));
@@ -228,7 +244,8 @@ function drawBroadleaf(layers, map, p, aspect, rng, tone = 0) {
     }));
   }
   const cot = 1 / Math.tan((p.veinAngle * Math.PI) / 180);
-  const pairs = p.lobes > 0 ? p.lobes : p.veins;
+  // (the leaves of a bough's lowest layer lie under the others: their midrib is enough)
+  const pairs = shadow <= 0 ? 0 : p.lobes > 0 ? p.lobes : p.veins;
   for (let k = 0; k < pairs; k++) {
     for (const side of [1, -1]) {
       let sEnd, sStart;
@@ -312,26 +329,36 @@ function drawTwig(layers, map, p, aspect, rng) {
 }
 
 /**
- * A leafy spray: one card stands in for a whole sub-branch, which is how low-poly crowns stay
- * closed with a few hundred quads. Built like the branch photos such cards are usually cut from:
- * a leader with alternating side shoots that fork once more, leaves sitting alternately along
- * every shoot and pointing forward, the young ones at the tips smaller and lighter. The shoots
- * end at different lengths, so the silhouette is lobed instead of round.
+ * A leafy bough: one card stands in for a whole sub-branch, which is how low-poly crowns stay
+ * closed with a few hundred quads. Built like the bough photos such cards are cut from: narrow
+ * where it leaves the branch, widest past its middle, a leader with alternating side shoots that
+ * fork once more, leaves sitting alternately along every shoot. Below the shoots lies a closed
+ * layer of older, shaded leaves (clumpFill): a bough is a mass of leaves with a lobed rim, not a
+ * lace one sees through. Seen from afar, a crown of such cards is calm: what shows through the
+ * gaps of a lace is the dark inside of the crown, a speckle on every card.
  */
 /** @param {ReturnType<typeof cellMapper>} map */
 function drawClump(layers, map, p, aspect, rng) {
   const leafAsp = leafAspect({ ...p, kind: 'broadleaf' });
   const L = p.clumpLeafSize;
-  const rx = aspect / 2 - L * 0.55;
-  const ry = 0.5 - L * 0.55;
-  const cy = 0.5;
-  // how far a ray from (x, y) along (dx, dy) can run inside the clump ellipse
+  const half = aspect / 2 - L * 0.5;
+  const y0 = 0.02, y1 = 0.985 - L * 0.5, peak = 0.5;
+  // the bough's outline: its half width at height y, with a few lobes where shoots end
+  const lobe = Array.from({ length: 4 }, (_, k) => ({ f: 2.2 + k * 1.9 + rng.next(), a: rng.range(0.03, 0.09), ph: rng.range(0, 6.28) }));
+  const widthAt = (y, side) => {
+    const t = (y - y0) / (y1 - y0);
+    if (t <= 0 || t >= 1) return 0;
+    const w = t < peak ? (t / peak) ** 0.55 : Math.sqrt(Math.max(0, 1 - ((t - peak) / (1 - peak)) ** 2));
+    let k = 1;
+    for (const l of lobe) k += l.a * Math.sin(l.f * t * 6.28 + l.ph + side * 1.7);
+    return half * w * Math.min(1, k);
+  };
+  const inside = (x, y, shrink = 0) => Math.abs(x) < widthAt(y, x < 0 ? -1 : 1) - shrink;
+  // how far a ray from (x, y) along (dx, dy) can run inside the outline
   const reach = (x, y, dx, dy) => {
-    const a = (dx / rx) ** 2 + (dy / ry) ** 2;
-    const b = 2 * ((x * dx) / rx ** 2 + ((y - cy) * dy) / ry ** 2);
-    const c = (x / rx) ** 2 + ((y - cy) / ry) ** 2 - 1;
-    const disc = b * b - 4 * a * c;
-    return disc <= 0 ? 0 : Math.max(0, (-b + Math.sqrt(disc)) / (2 * a));
+    let d = 0;
+    while (d < 1.2 && inside(x + dx * (d + 0.02), y + dy * (d + 0.02))) d += 0.02;
+    return d;
   };
 
   // a shoot: polyline from (x, y) heading at `ang` (clockwise from up), bending as it grows
@@ -359,37 +386,69 @@ function drawClump(layers, map, p, aspect, rng) {
       const o = parent.at(from + ((to - from) * (k + 0.5 + rng.signed() * 0.25)) / count);
       const a = o.ang + (k % 2 ? 1 : -1) * (spread + rng.signed() * 0.22);
       const room = reach(o.x, o.y, Math.sin(a), Math.cos(a));
-      const len = Math.min(room * rng.range(0.62, 1), parent.len * lenK);
+      const len = Math.min(room * rng.range(0.5, 1) ** 0.7, parent.len * lenK);
       if (len > L * 0.6) out.push(shoot(o.x, o.y, a, len, parent.level + 1));
     }
     return out;
   };
-  const lead0 = rng.signed() * 0.14;
-  const leader = shoot(0, 0.012, lead0, reach(0, 0.012, Math.sin(lead0), Math.cos(lead0)) * rng.range(0.9, 1), 0);
-  for (const side of laterals(leader, 9, 0.1, 0.92, 0.95, 0.75)) laterals(side, 3, 0.25, 0.9, 0.8, 0.62);
+  const lead0 = rng.signed() * 0.1;
+  const leader = shoot(0, 0.006, lead0, reach(0, 0.03, Math.sin(lead0), Math.cos(lead0)) * rng.range(0.92, 1), 0);
+  for (const side of laterals(leader, 9, 0.12, 0.92, 0.82, 0.75)) laterals(side, 3, 0.25, 0.9, 0.75, 0.62);
 
   const width = [(0.016 + 0.02 * p.twigWidth), (0.008 + 0.012 * p.twigWidth), (0.005 + 0.007 * p.twigWidth)];
   for (const sh of shoots) woodStroke(layers, sh.pts.map((q) => map.P(q[0], q[1])), width[sh.level] * map.unit, 0.003 * map.unit);
 
+  const leaves = [];
+  // The closed layer below: older, shaded leaves round every shoot, thinning out toward its tip.
+  // Where shoots lie close the layer is closed; between the ends of the shoots it stays open, so
+  // the bough's rim is notched as a real one's, not a clean oval.
+  const fill = p.clumpFill ?? 0.8;
+  if (fill > 0) {
+    const step = L * (1.25 - 0.6 * fill);
+    // how deep a point lies in the mass: 1 on a shoot, 0 at the reach of its leaves
+    const depth = (x, y) => {
+      let best = 0;
+      for (const sh of shoots) {
+        for (let k = 0; k <= 8; k++) {
+          const q = sh.pts[k];
+          // (the mass hugs the inner part of a shoot: its tip carries its own leaves only)
+          const r = L * (sh.level === 0 ? 1.5 : 1.25) * (1 - 0.75 * (k / 8) ** 1.5);
+          best = Math.max(best, 1 - Math.hypot(x - q[0], y - q[1]) / r);
+        }
+      }
+      return best;
+    };
+    for (let row = 0, y = y0 + L * 0.4; y < y1; y += step * 0.86, row++) {
+      const w = half + step;
+      for (let x = -w + (row % 2) * step * 0.5; x < w; x += step) {
+        const px = x + rng.signed() * step * 0.35, py = y + rng.signed() * step * 0.35;
+        const jitter = rng.signed() * 0.55, size = L * (0.8 + rng.next() * 0.4), keep = rng.next();
+        const d = depth(px, py);
+        if (d <= 0 || keep > d * 4) continue;
+        const ang = Math.atan2(px, Math.max(0.05, py - 0.12) * 0.8) + jitter;
+        // anchored so the blade's middle lies on the point
+        leaves.push({ x: px - Math.sin(ang) * size * 0.5, y: py - Math.cos(ang) * size * 0.5, size, ang: -ang, order: -1 + rng.next() * 0.5, tone: -0.16 + rng.signed() * 0.05, shadow: 0 });
+      }
+    }
+  }
   // leaves along the shoots, shared out by shoot length
   const total = shoots.reduce((a, sh) => a + sh.len, 0);
   const n = Math.max(1, p.clumpLeaves);
-  const leaves = [];
   for (const sh of shoots) {
     const m = Math.max(2, Math.round((n * sh.len) / total));
     for (let j = 0; j < m; j++) {
       const tip = j === m - 1;
       const t = tip ? 1 : Math.min(0.97, (j + 0.55 + rng.signed() * 0.3) / (m - 0.6));
-      if (sh.level === 0 && t < 0.2) continue; // the bare foot of the spray
+      if (sh.level === 0 && t < 0.12) continue; // the bare foot of the bough
       const o = sh.at(t);
       const ang = o.ang + (tip ? rng.signed() * 0.25 : (j % 2 ? 1 : -1) * (0.78 + rng.signed() * 0.3));
       const size = L * (0.82 + rng.next() * 0.4) * (1.08 - 0.3 * t);
       // older shoots and leaf bases lie below; young tips sit on top and are lighter
-      leaves.push({ x: o.x, y: o.y, size, ang: -ang, order: sh.rank + sh.level * 0.35 + t * 0.4, tone: (t - 0.45) * 0.3 + (sh.level - 1) * 0.06 });
+      leaves.push({ x: o.x, y: o.y, size, ang: -ang, order: sh.rank + sh.level * 0.35 + t * 0.4, tone: (t - 0.45) * 0.3 + (sh.level - 1) * 0.06, shadow: 1 });
     }
   }
   leaves.sort((a, b) => a.order - b.order);
-  for (const lf of leaves) drawBroadleaf(layers, subMapper(map, lf.x, lf.y, lf.ang, lf.size), p, leafAsp, rng, lf.tone);
+  for (const lf of leaves) drawBroadleaf(layers, subMapper(map, lf.x, lf.y, lf.ang, lf.size), p, leafAsp, rng, lf.tone, lf.shadow);
 }
 
 /** @param {ReturnType<typeof cellMapper>} map */
@@ -709,6 +768,7 @@ uniform int uCellCount;
 uniform vec3 uBase, uTip, uVein;
 uniform float uVariation, uRoughness, uNormalStrength, uTranslucency;
 uniform bool uTintShootTips;
+uniform float uMass;
 
 float leafY(vec2 uv, out float cellRnd) {
   for (int i = 0; i < 4; i++) {
@@ -753,6 +813,7 @@ vec4 bake(vec2 uv) {
     float ao = (1.0 - 0.22 * vein * mask - 0.08 * tert) * shade;
     float r = uRoughness + 0.12 * dry - 0.06 * vein + 0.05 * mott + 0.14 * (0.5 - tint);
     if (wood > 0.5 && mask < 0.5) r = max(r, 0.7);
+    r = mix(r, 1.0, uMass);
     return vec4(ao, clamp(r, 0.05, 1.0), 0.0, 1.0);
   }
 
@@ -808,6 +869,7 @@ export function bakeLeaf(p) {
     uVein: hexToLinear(p.colorVein),
     uVariation: p.colorVariation,
     uTintShootTips: !!p.tintShootTips,
+    uMass: MASS[p.kind] ?? 0,
     uDryness: p.dryness,
     uRoughness: p.roughness,
     uNormalStrength: p.normalStrength,

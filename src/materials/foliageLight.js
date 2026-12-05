@@ -1,13 +1,13 @@
-// How sunlight falls on foliage and how leaf cards turn. One source for the viewport leaf material, the impostor and the
-// exported Godot shaders: the functions are plain GLSL that is also valid Godot shading language.
+// How sunlight falls on foliage and how leaf cards turn.
+// FOLIAGE_LIGHT: plain GLSL that is also valid Godot shading language, the light model of the
+// exported Godot shaders (and botanica_puff, which the viewport and the impostor bake use too).
+// The viewport itself lights plants as Caldera does: see CALDERA_LEAF_LIGHT below.
 //
 // A crown built from a few hundred cards cannot shadow itself the way a real one with a hundred
 // thousand leaves does, so the amount of sun comes from the canopy-blended normal (SpeedTree's
 // approach): the far side of the crown is in shade, with a soft terminator. Which colour the sun
 // then has is decided per leaf, as in Unreal's Two Sided Foliage model: a leaf seen on its lit
 // face reflects, a leaf seen on its far face glows with the light that passed through it.
-// Caldera's scene shader lights foliage the same way (wrap, face-side transmission, lifted and
-// floored shadows), so the viewport shows what the engine will.
 
 export const FOLIAGE_LIGHT = /* glsl */ `
 // Sun on a leaf, relative to Lambert. x: reflected by the face we look at, y: shining through
@@ -52,6 +52,21 @@ vec3 botanica_transmission_tint(vec3 pigment) {
 	return mix(vec3(1.0), sqrt(pigment), 0.8) * 2.4;
 }
 `;
+
+// How Caldera, the engine these trees are made for, lights a plant (its engine/render: botanica.h
+// kBotanicaLeafLight and kPlantBarkLight, caldera_scene.slang). The viewport lights leaves and
+// bark with the same terms and numbers, so a tree looks here as it will there:
+//   wrap          the sun wraps this far round a surface
+//   scatter       the sun scattered from leaf to leaf, which also reaches the crown's shade
+//   shadowFloor   the share of the sun that a shadow on it keeps
+//   transmission  the sun through a leaf seen from its shaded side, x its translucent colour
+// The baked vertex colour is taken as occlusion (the mean of its channels) of the sky's and the
+// scattered light only: it does not darken what the sun lights directly.
+export const CALDERA_LEAF_LIGHT = { wrap: 0.35, scatter: 0.5, shadowFloor: 0.2, transmission: 1.3 };
+export const CALDERA_BARK_LIGHT = { wrap: 0.15, scatter: 0.5, shadowFloor: 0, transmission: 0 };
+// Caldera clamps the roughness of foliage: its normals are bent round the crown, and a gloss
+// would run over the whole crown as one broad highlight.
+export const CALDERA_LEAF_ROUGHNESS = 0.7;
 
 // Leaves let part of the sun through to the ones behind them: a shadow cast on foliage keeps
 // this share of the light, so the shade inside a crown is soft instead of black.

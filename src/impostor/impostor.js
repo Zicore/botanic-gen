@@ -14,7 +14,8 @@
 
 import * as THREE from 'three';
 import { dataTexture } from '../materials/gpu.js';
-import { foliageLights, transmissionTint } from '../viewer/materials.js';
+import { plantLight, transmissionTint, translucentColor } from '../viewer/materials.js';
+import { CALDERA_LEAF_LIGHT } from '../materials/foliageLight.js';
 import { FOLIAGE_LIGHT } from '../materials/foliageLight.js';
 
 export const IMPOSTOR_DEFAULTS = { frames: 8, frameSize: 128 };
@@ -376,7 +377,7 @@ export function createImpostorMesh(bake, { alphaCutoff = 0.4, subsurface = '#a8c
     uImpAlbedo: { value: albedo },
     uImpNormal: { value: normal },
     uImpAlphaBoost: { value: 0.25 },
-    uSubsurface: { value: new THREE.Color(subsurface) },
+    uSubsurface: { value: translucentColor(subsurface) },
   };
   const patchVertex = (shader) =>
     shader.vertexShader
@@ -397,10 +398,11 @@ export function createImpostorMesh(bake, { alphaCutoff = 0.4, subsurface = '#a8c
         `float faceDirection = gl_FrontFacing ? 1.0 : -1.0;
         vec3 normal = normalize(mat3(viewMatrix) * impNormal);
         vec3 nonPerturbedNormal = normal;`,
-      )
-      .replace('#include <lights_fragment_begin>', foliageLights('botanica_through_crown(botanicaVoL)'));
+      );
+    // (lit as the leaves are; a billboard faces the viewer, so that is the face one sees)
+    plantLight(shader, CALDERA_LEAF_LIGHT, 'geometryViewDir');
   };
-  mat.customProgramCacheKey = () => 'botanica-impostor';
+  mat.customProgramCacheKey = () => 'botanica-impostor-v2';
 
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, alphaTest: alphaCutoff, side: THREE.DoubleSide });
   depth.onBeforeCompile = (shader) => {

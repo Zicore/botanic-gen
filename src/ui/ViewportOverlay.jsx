@@ -104,7 +104,7 @@ export function ViewportOverlay() {
               <Toggle
                 label="Center volume"
                 value={view.leafVolume !== false}
-                hint="Toggle center-calculated normals and camera card puffing"
+                hint="Toggle center-calculated normals and camera card puff"
                 onChange={(v) => setView({ leafVolume: v })}
               />
               <NumberField
@@ -118,11 +118,11 @@ export function ViewportOverlay() {
               />
               <NumberField
                 label="Card puff"
-                value={view.leafPuff ?? 1}
+                value={view.leafPuff ?? 0}
                 min={0}
                 max={1.5}
                 step={0.01}
-                hint="Gently opens edge-on leaf cards toward the camera"
+                hint="Opens leaf cards toward the camera and fades the ones seen edge-on. Only in this viewport and the Godot shader: 0 shows the cards as Caldera draws them."
                 onChange={(v) => setView({ leafPuff: v, leafVolume: true })}
               />
             </div>

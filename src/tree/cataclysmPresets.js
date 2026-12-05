@@ -1,7 +1,7 @@
 // Temperate woodland, wetland and disturbance variants for Cataclysm.
 // Each function returns a fresh, editable graph and a local material library.
 import { makeMaterial } from './document.js';
-import { build, lowBark, lowCard, lowClump } from './presetUtils.js';
+import { build, lowBark, lowCard, lowClump, shellCard } from './presetUtils.js';
 
 function tree(name, seed, bark, leaf, stem, children) {
   return build(name, leaf ? [bark, leaf] : [bark], {
@@ -29,9 +29,11 @@ function forks(name, params, children = []) {
 }
 
 function sprays(leaf, name, count, size, params = {}) {
-  return { type: 'leaves', name, params: lowCard(leaf.id, {
-    count, size, roll: 50, sizeVar: 0.22, cardPuff: 0.38, normalBlend: 0.72, ...params,
-  }) };
+  const shared = { count, size, sizeVar: 0.22, cardPuff: 0.38, normalBlend: 0.72 };
+  // Needle tufts keep plain cards. Leafy boughs face out of the crown, and half of them carry a
+  // cross plane at LOD0, which gives a bough depth seen from its side.
+  if (leaf.params.kind === 'fir') return { type: 'leaves', name, params: lowCard(leaf.id, { ...shared, roll: 50, ...params }) };
+  return { type: 'leaves', name, params: shellCard(leaf.id, { ...shared, crossPlane: 0.5, crossShare: 0.5, ...params }) };
 }
 
 function foliage(name, params) {

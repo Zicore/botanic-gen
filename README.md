@@ -30,11 +30,17 @@ Built with React, React Flow and Three.js.
 - Continuous tubes with rotation-minimizing frames, UVs with consistent texel density and tangents.
 - Branch collars and crotch occlusion hide junction seams; trunks sink into the ground.
 - Leaf cards with fold, curl and twist variants; frond ribbons with rachis; 3D grass blades.
+- Bough cards for crowns built from few cards (Leaves node → *Face out of the crown*, *Cross plane*):
+  the cards turn their faces out of the crown, as leaves turn to the light, so from outside one looks
+  onto them rather than along them and neighbouring cards are lit alike. At LOD0 a card can be arched
+  along its length and carry a second plane through its axis, which gives the bough depth seen from
+  its side or from below. Cards of one bough share their tint: boughs differ, not single cards.
 - Canopy-normal blending for soft, volumetric foliage shading; normals on the underside of a crown
   turn outward instead of down.
 - Baked sky visibility: the leaf area of all cards goes into a coarse grid, and every vertex stores how
   much sky it still sees through the foliage above and around it (vertex colour). Outer leaves stay
   bright, the core and the underside of a crown and boughs under other boughs get darker and greener.
+  An engine takes it as the occlusion of the sky's light, not of the sun's.
 - Generation runs in a Web Worker (typically 30–60 ms for a full tree).
 
 ### Procedural textures (GPU-baked, seamless)
@@ -45,8 +51,10 @@ Built with React, React Flow and Three.js.
   trees are built from), **foliage clumps** for low-poly crowns, needle sprays, palm fronds and grass blades — albedo+alpha, normal, ORM and
   translucency maps, up to 4 atlas variants. Every leaf in a card has its own tilt and a fold along its
   midrib in the normal map (Leaf material → *Leaf tilt*), so a flat card is lit leaf by leaf. Foliage
-  clumps are leafy sprays: a leader with forking side shoots, older leaves below, lighter young ones at
-  the tips.
+  clumps are leafy boughs: a leader with forking side shoots, lighter young leaves at the tips, and
+  below them a closed layer of older, shaded leaves (*Fill*), so a card is a mass of leaves with a
+  notched rim and not a lace one sees through. The roughness map of cards that stand for many leaves
+  is raised: single leaves may be glossy, a bough seen from some way off is not.
 
 ![Materials](public/screenshots/materials.jpg)
 
@@ -78,17 +86,18 @@ on the left and the Nordmann Fir on the right, both viewed from the same directi
 
 ### Forest templates
 Three species for woods of many thousand instances that are also seen from close by (Species → *Forest*):
-the foliage is spread over more, smaller cards folded along their middle (or bent, for the needle layers),
-so a crown seen from below or the side shows depth. The silver fir carries fans of short needle shoots
+the foliage is spread over more, smaller cards. The broadleaved ones are bough cards, arched and with a
+cross plane at LOD0 (6 triangles a card, 2 at the lower LODs); the needle layers are bent. A crown seen
+from below or the side shows depth. The silver fir carries fans of short needle shoots
 on tiered boughs. Its main bough cards stay in place through all three mesh LODs.
 
 ![Silver fir in the editor viewport](public/screenshots/silver-fir.jpg)
 
 | Template | LOD0 | LOD1 | LOD2 |
 |---|---|---|---|
-| Oak | 3,000 | 1,302 | 394 |
+| Oak | 3,706 | 1,302 | 394 |
 | Silver Fir | 2,210 | 1,436 | 186 |
-| Birch | 1,348 | 472 | 138 |
+| Birch | 1,746 | 472 | 138 |
 
 ### Cataclysm trees
 Species → *Cataclysm* includes nine temperate woodland presets. Eastern White Pine and Tulip
@@ -100,22 +109,24 @@ Snag is standing deadwood with exposed forks.
 ![Eight Cataclysm tree presets](public/screenshots/cataclysm.jpg)
 
 Black Willow (Fine Crown) adds smaller leaves in uneven groups, curved pendant shoots and a fuller
-upper crown. Its default mesh LODs use 4,160, 1,564 and 456 triangles.
+upper crown. Its default mesh LODs use 4,784, 1,564 and 456 triangles.
 
 ![Original Black Willow and Fine Crown at the same camera angle](public/screenshots/black-willow-variants.jpg)
 
-The default trees use 980–4,160 triangles at LOD0 and 512 px material maps.
+The default trees use 980–4,784 triangles at LOD0 and 512 px material maps. Half of the bough cards of
+the broadleaved ones carry a cross plane at LOD0.
 The leafy trees use two draw calls per mesh LOD. The snag uses one.
 
 ### Viewport
-- Leaf lighting (`src/materials/foliageLight.js`, shared by the viewport, the impostor and the Godot
-  shaders): the canopy normal decides how much sun a part of the crown gets, the side of the leaf
-  you look at decides whether that light is reflected or shines through it (transmission map,
-  stronger toward the sun). Leaf cards open a little toward the camera, cards seen edge-on fade
-  out, and a shadow on foliage keeps part of the light.
+- The viewport lights leaves and bark as Caldera does, the engine the trees are made for
+  (`src/materials/foliageLight.js` has its numbers): the sun wraps a little round the crown, a leaf
+  seen from its shaded side shows the sun through it, a shadow on foliage keeps a share of the light,
+  and the baked vertex colour darkens the sky's and the scattered light only, not the sun's. Leaf
+  cards are drawn as they are; *Card puff* (off by default) turns them toward the camera and fades
+  the ones seen edge-on, which the Godot shader can do too.
   [Compare the lighting on the original Black Willow](public/screenshots/black-willow-lighting.jpg).
 
-  ![Swamp White Oak and Street Linden, before and after the leaf lighting rework](public/screenshots/foliage-before-after.jpg)
+  ![Forest Oak: thin leaf sprays on flat cards before, bough cards now](public/screenshots/foliage-before-after.jpg)
 - The sky fill is about a third of the sun on a surface facing up, so the shaded side of a crown reads
   as shade.
 - Mip-aware alpha keeps distant foliage visible.
@@ -148,10 +159,10 @@ The leafy trees use two draw calls per mesh LOD. The snag uses one.
 | `UV2.x` | branch flexibility, 0 (trunk) → 1 (outer twigs) |
 | `UV2.y` | leaf flutter weight, 0 (stem) → 1 (leaf tip) |
 
-An engine that reads the glTF without the Godot shaders still gets the canopy normals, the baked sky
-visibility in `COLOR.rgb`, the per-leaf normal maps and the ORM map (leaves now name it as their
-occlusion texture too). Turning the cards toward the camera, the edge fade and the two-sided lighting
-are shader work: `src/materials/foliageLight.js` holds them as plain GLSL functions.
+An engine that reads the glTF without the Godot shaders (Caldera does) gets everything that makes the
+foliage: the cards and how they lie, the canopy normals, the baked sky visibility in `COLOR.rgb`, the
+leaf textures with their normal and ORM maps (leaves name the ORM map as their occlusion texture too).
+The Godot shaders add wind, cards turned toward the camera and their own leaf lighting.
 
 ## Getting started
 

@@ -216,6 +216,7 @@ export const NODE_TYPES = {
           a('angle', 'Angle to parent', 55, 0, 180),
           a('angleVar', 'Angle variation', 15, 0, 90),
           f('faceUp', 'Face sky', 0.55, 0, 1, 0.01),
+          f('faceOut', 'Face out of the crown', 0, 0, 1, 0.01, { hint: 'What "Face sky" turns the cards to: 0 the sky, 1 the outside of the crown, as leaves turn to the light. From outside one then looks onto the cards, not along them.' }),
           a('roll', 'Roll variation', 30, 0, 180),
           f('droop', 'Droop', 0.15, -1, 1, 0.01),
           f('offset', 'Petiole offset (m)', 0, 0, 0.5, 0.005),
@@ -228,6 +229,8 @@ export const NODE_TYPES = {
           f('curl', 'Curl', 0.2, -1.5, 1.5, 0.01),
           f('twist', 'Twist', 0.1, 0, 1, 0.01),
           f('deformVar', 'Variation', 0.5, 0, 1, 0.01),
+          f('crossPlane', 'Cross plane', 0, 0, 1, 0.01, { hint: 'A second plane through the axis of the card, at right angles to it: the profile of the bough, so it has depth seen from its side. Its height as a share of the card width. 2 triangles a card, at LOD0 only.' }),
+          f('crossShare', 'Cards with a cross plane', 1, 0, 1, 0.01, { hint: 'The share of the cards that get the cross plane.' }),
         ],
       },
       {
@@ -461,6 +464,7 @@ export const MATERIAL_TYPES = {
         params: [
           i('clumpLeaves', 'Leaves in clump', 90, 10, 300),
           f('clumpLeafSize', 'Leaf size', 0.13, 0.04, 0.35, 0.005),
+          f('clumpFill', 'Fill', 0.8, 0, 1, 0.01, { hint: 'A closed layer of shaded leaves below the shoots: the bough becomes a mass of leaves instead of a lace one sees through. 0 = shoots only.' }),
           f('clumpWidth', 'Clump width', 0.9, 0.4, 1, 0.01, { hint: 'Card aspect (width / height).' }),
           f('twigWidth', 'Twig width', 0.4, 0, 1),
         ],
@@ -515,7 +519,7 @@ export const MATERIAL_TYPES = {
           f('roughness', 'Roughness', 0.55, 0, 1),
           f('normalStrength', 'Normal strength', 1.2, 0, 5, 0.05),
           f('translucency', 'Translucency', 0.65, 0, 1),
-          f('leafTilt', 'Leaf tilt', 1, 0, 2, 0.05, { hint: 'How much every leaf in the texture turns and folds on its own (normal map). 0 = one flat sheet.' }),
+          f('leafTilt', 'Leaf tilt', 1, 0, 2, 0.05, { showIf: { kind: ['broadleaf', 'twig', 'clump'] }, hint: 'How much every leaf in the texture turns and folds on its own (normal map). 0 = one flat sheet.' }),
           f('alphaCutoff', 'Alpha cutoff', 0.45, 0.05, 0.95),
         ],
       },

@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
-import { createBarkMaterial, createLeafMaterial, barkDepthMaterial, windUniforms, foliageUniforms } from './materials.js';
+import { createBarkMaterial, createLeafMaterial, barkDepthMaterial, translucentColor, windUniforms, foliageUniforms } from './materials.js';
 import { leafShadowLift } from '../materials/foliageLight.js';
 import { lodRanges, LOD_COUNT, IMPOSTOR_LEVEL } from '../export/lod.js';
 import { createImpostorMesh } from '../impostor/impostor.js';
@@ -189,6 +189,7 @@ export class Viewer {
     const theta = azimuthDeg * DEG;
     const dir = new THREE.Vector3().setFromSphericalCoords(1, phi, theta);
     this.sunDir = dir;
+    foliageUniforms.uSunDir.value.copy(dir);
     this.sky.material.uniforms.sunPosition.value.copy(dir);
     this.updateSunPosition();
     // rebuild IBL from the disc-less sky
@@ -218,7 +219,6 @@ export class Viewer {
     cam.near = radius * 0.5;
     cam.far = radius * 6;
     cam.updateProjectionMatrix();
-    foliageUniforms.uShadowDepthScale.value = 1 / (cam.far - cam.near);
   }
 
   resize() {
@@ -238,7 +238,8 @@ export class Viewer {
     const volOn = this.view.leafVolume !== false;
     foliageUniforms.uCenterNormals.value = volOn ? (this.view.centerNormals ?? 1.0) : 0.0;
     foliageUniforms.uCardPuff.value = volOn ? (this.view.leafPuff ?? 1.0) : 0.0;
-    foliageUniforms.uEdgeFade.value = volOn ? 1.0 : 0.0;
+    // (cards seen edge-on fade out only where they are turned to the camera: neither is in Caldera)
+    foliageUniforms.uEdgeFade.value = foliageUniforms.uCardPuff.value > 0 ? 1.0 : 0.0;
     const a = this.view.windDir * DEG;
     windUniforms.uWindDir.value.set(Math.cos(a), Math.sin(a));
     if (prev.sunAzimuth !== this.view.sunAzimuth || prev.sunElevation !== this.view.sunElevation) {
@@ -275,7 +276,7 @@ export class Viewer {
     if (t.kind === 'leaf') {
       mat.alphaTest = t.params.alphaCutoff;
       mat.userData.uniforms.uTranslucencyMap.value = t.maps.translucency;
-      mat.userData.uniforms.uSubsurface.value.set(t.params.colorSubsurface);
+      mat.userData.uniforms.uSubsurface.value.copy(translucentColor(t.params.colorSubsurface));
       const depth = mat.userData.depthMaterial;
       depth.map = t.maps.albedo;
       depth.alphaTest = t.params.alphaCutoff;

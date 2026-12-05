@@ -1,8 +1,9 @@
-// Viewport materials: MeshStandardMaterial + wind (vertex) + center-calculated foliage volume/puff + translucency.
-// The wind and foliage math mirrors export/godot shaders so the preview matches the engine.
+// Viewport materials: three's standard materials + wind (vertex) + canopy normals and card puff +
+// the plant light of Caldera, the engine the trees are made for (materials/foliageLight.js).
+// The wind math mirrors the exported Godot shaders.
 
 import * as THREE from 'three';
-import { FOLIAGE_LIGHT, LEAF_SHADOW_FLOOR, leafShadowLift } from '../materials/foliageLight.js';
+import { FOLIAGE_LIGHT, CALDERA_LEAF_LIGHT, CALDERA_BARK_LIGHT, CALDERA_LEAF_ROUGHNESS, leafShadowLift } from '../materials/foliageLight.js';
 
 export const windUniforms = {
   uTime: { value: 0 },
@@ -15,32 +16,99 @@ export const foliageUniforms = {
   uCenterNormals: { value: 1.0 },
   uCardPuff: { value: 1.0 },
   uEdgeFade: { value: 1.0 },
-  uShadowDepthScale: { value: 0.02 }, // 1 / depth range of the sun's shadow camera
+  uSunDir: { value: new THREE.Vector3(0, 1, 0) }, // toward the sun, world space
 };
 
-// Leaf lighting (see materials/foliageLight.js): replaces the diffuse term of every direct light.
-// The transmission mask is zero on bark in the impostor atlas. Light that shines through is
-// shadowed like the rest, so only the first layer of leaves glows.
-// `through` is a GLSL expression: how far the light is on the far side of the leaf (0..1).
-const directCall = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
-export const foliageLights = (through) => THREE.ShaderChunk.lights_fragment_begin.replaceAll(directCall,
-  `{
-    vec3 botanicaSpecular = reflectedLight.directSpecular;
-    ${directCall}
-    float botanicaNoL = dot(geometryNormal, directLight.direction);
-    float botanicaVoL = dot(geometryViewDir, directLight.direction);
-    float botanicaThrough = ${through};
-    vec2 botanicaLit = botanica_foliage_light(botanicaNoL, botanicaThrough, botanicaVoL);
-    reflectedLight.directDiffuse += directLight.color * ((botanicaLit.x - saturate(botanicaNoL)) * BRDF_Lambert(material.diffuseColor) + botanicaLit.y * BRDF_Lambert(botanicaTransmission));
-    // no highlight on a face the light does not reach
-    reflectedLight.directSpecular = mix(reflectedLight.directSpecular, botanicaSpecular, botanicaThrough);
-  }`);
+// The leaf materials rewrite lines of three's shader chunks. A three upgrade that rewords such a
+// line would leave the chunk as it is and change the look without an error: this says so.
+function rewrite(chunk, find, replacement, what) {
+  if (!chunk.includes(find)) console.warn(`Botanica: a three.js shader chunk has changed, ${what} is not applied (src/viewer/materials.js).`);
+  return chunk.replaceAll(find, replacement);
+}
 
+// The plant light: three's own lighting with the terms Caldera adds for foliage and bark (see
+// materials/foliageLight.js). Three snippets, placed by plantLight() below.
+const PLANT_PARS = /* glsl */ `
+float botanicaSunSeen = 1.0; // how much of the sun reaches the point, before the shadow's floor
+float botanicaOccl = 1.0;    // the baked occlusion of the sky's and the scattered light
+`;
+
+// After <color_fragment>, which has multiplied the albedo by the vertex colour: the colour's mean
+// is the occlusion, what is left of it a tint.
+const PLANT_OCCLUSION = /* glsl */ `
+#ifdef USE_COLOR
+  botanicaOccl = dot(vColor.rgb, vec3(1.0 / 3.0));
+  diffuseColor.rgb /= max(botanicaOccl, 1e-3);
+#endif
+`;
+
+const directCall = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
+const shadowCall = 'directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap';
+
+/**
+ * <lights_fragment_begin> with the plant light. `face`: for leaves the GLSL expression of the
+ * side of the leaf the viewer sees (view space, toward the viewer), which decides whether the sun
+ * on it is reflected or comes through it; `transmitted` the colour of what comes through.
+ */
+function plantLights(light, face = null) {
+  const f = (x) => x.toFixed(3);
+  let chunk = rewrite(THREE.ShaderChunk.lights_fragment_begin, shadowCall,
+    'botanicaSunSeen = ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap', 'the shadow share of the plant light');
+  chunk = rewrite(chunk, directCall,
+    `{
+    vec3 botanicaSun = directLight.color;
+    float botanicaNl = dot(geometryNormal, directLight.direction);
+    float botanicaLit = saturate((botanicaNl + ${f(light.wrap)}) / ${f(1 + light.wrap)});
+    // three's own diffuse and highlight, in the sun's shade (a shadow keeps a share of it)
+    directLight.color = botanicaSun * mix(${f(light.shadowFloor)}, 1.0, botanicaSunSeen);
+    ${directCall}
+    reflectedLight.directDiffuse += directLight.color * (botanicaLit - saturate(botanicaNl)) * BRDF_Lambert(material.diffuseColor);
+    ${face ? `// the sun through a leaf seen from its shaded side, the more so looking toward the sun, and
+    // scattered forward only where the sun reaches the leaf straight
+    float botanicaBehind = saturate((-dot(${face}, directLight.direction) + 0.2) / 1.2);
+    float botanicaForward = 1.0 + 3.0 * pow(saturate(-dot(geometryViewDir, directLight.direction)), 8.0);
+    float botanicaReached = ${f(1 - light.shadowFloor)} * botanicaSunSeen * botanicaForward + ${f(light.shadowFloor)};
+    reflectedLight.directDiffuse += botanicaSun * (botanicaBehind * botanicaReached * ${f(light.transmission)}) * BRDF_Lambert(botanicaTransmission);` : ''}
+    // the sun scattered from leaf to leaf and thrown back by the ground: in the crown's shade too
+    vec3 botanicaUp = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+    reflectedLight.directDiffuse += botanicaSun * ((0.3 * saturate(dot(botanicaUp, directLight.direction)) + 0.08) * ${f(light.scatter)} * botanicaOccl) * BRDF_Lambert(material.diffuseColor);
+    botanicaSunSeen = 1.0;
+  }`, 'the plant light');
+  return chunk;
+}
+
+// After <aomap_fragment>: the baked occlusion on the sky's light, and for leaves the sky through
+// a leaf seen from below.
+const plantAmbient = (light, face = null) => /* glsl */ `
+#include <aomap_fragment>
+reflectedLight.indirectDiffuse *= botanicaOccl;
+reflectedLight.indirectSpecular *= botanicaOccl;
+${face ? `#if NUM_HEMI_LIGHTS > 0
+{
+  vec3 botanicaUp = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+  reflectedLight.indirectDiffuse += hemisphereLights[0].skyColor * (${light.transmission.toFixed(3)} * saturate(0.5 - 0.5 * dot(${face}, botanicaUp)) * botanicaOccl) * BRDF_Lambert(botanicaTransmission);
+}
+#endif` : ''}
+`;
+
+/** Patches a material's fragment shader with the plant light. For leaves, `face` as in plantLights. */
+export function plantLight(shader, light, face = null) {
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', `#include <common>\n${PLANT_PARS}`)
+    .replace('#include <lights_fragment_begin>', plantLights(light, face))
+    .replace('#include <aomap_fragment>', plantAmbient(light, face));
+}
+
+// What comes through a leaf: its own colour x the material's translucent colour. Caldera takes
+// that colour's sRGB numbers as they are and has no translucency map (mask 1): the map and the
+// material's translucency scale it here, 1 at the default translucency.
 export const transmissionTint = /* glsl */ `
-${FOLIAGE_LIGHT}
 vec3 transmittedLeafColor(vec3 albedo, vec3 pigment, float mask) {
-  return albedo * botanica_transmission_tint(pigment) * mask;
+  return albedo * pigment * (mask / 0.42);
 }`;
+
+/** The translucent colour as Caldera reads it from the export: the sRGB numbers. */
+export const translucentColor = (hex) => new THREE.Color(hex).convertLinearToSRGB();
 
 export const WIND_GLSL = /* glsl */ `
 uniform float uTime;
@@ -99,22 +167,21 @@ function patchWind(shader) {
     .replace('#include <begin_vertex>', `#include <begin_vertex>\ntransformed = botanicaWind(transformed, objectNormal, wind);`);
 }
 
-// A leaf card stands for a shell of foliage about a third of a card thick (leafShadowLift).
-// Its shadow is looked up that far out along the canopy normal and that far toward the sun,
-// which keeps a card from shadowing itself and its direct neighbours (cards lie at grazing
-// angles to the sun), while other boughs still shade it. The lookup starts from the card as it
-// lies in the shadow map: flat, not turned toward the camera.
-const leafShadowCoords = THREE.ShaderChunk.shadowmap_vertex
-  .replaceAll('].shadowNormalBias', '].shadowNormalBias + uShadowLift')
-  .replaceAll('worldPosition + vec4( shadowWorldNormal', '( modelMatrix * vec4( botanicaFlat, 1.0 ) ) + vec4( shadowWorldNormal');
-const leafShadowBias = (chunk) => chunk
-  .replaceAll('directionalLightShadow.shadowBias', '( directionalLightShadow.shadowBias - uShadowLift * uShadowDepthScale )')
-  .replaceAll('? getShadow( directionalShadowMap', `? ${LEAF_SHADOW_FLOOR} + ${1 - LEAF_SHADOW_FLOOR} * getShadow( directionalShadowMap`);
-
+// A leaf card stands for a shell of foliage about a third of a card thick (leafShadowLift). Its
+// shadow is looked up that far toward the sun, as Caldera does it: a card then does not shadow
+// itself or its direct neighbours, on its lit side as on the side the sun shines through, while
+// other boughs still shade it. The lookup starts from the card as it lies in the shadow map:
+// flat, not turned toward the camera.
+const leafShadowCoords = rewrite(
+  THREE.ShaderChunk.shadowmap_vertex,
+  'worldPosition + vec4( shadowWorldNormal * directionalLightShadows[ i ].shadowNormalBias, 0 )',
+  '( modelMatrix * vec4( botanicaFlat, 1.0 ) ) + vec4( uSunDir * uShadowLift, 0.0 )',
+  'the shadow lookup of the leaves',
+);
 function patchLeafVertex(shader, extra) {
   Object.assign(shader.uniforms, windUniforms, foliageUniforms, extra);
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', `#include <common>\nuniform float uShadowLift;\nvec3 botanicaFlat;\n${WIND_GLSL}\n${FOLIAGE_PUFF_GLSL}`)
+    .replace('#include <common>', `#include <common>\nuniform float uShadowLift;\nuniform vec3 uSunDir;\nvec3 botanicaFlat;\n${WIND_GLSL}\n${FOLIAGE_PUFF_GLSL}`)
     .replace('#include <shadowmap_vertex>', leafShadowCoords)
     .replace(
       '#include <beginnormal_vertex>',
@@ -144,14 +211,18 @@ export function createBarkMaterial(maps, name = 'Bark') {
     vertexColors: true,
     color: maps ? 0xffffff : 0x6b5a48,
   });
-  mat.onBeforeCompile = (shader) => patchWind(shader);
-  mat.customProgramCacheKey = () => 'botanica-bark';
+  mat.onBeforeCompile = (shader) => {
+    patchWind(shader);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n${PLANT_OCCLUSION}`);
+    plantLight(shader, CALDERA_BARK_LIGHT);
+  };
+  mat.customProgramCacheKey = () => 'botanica-bark-v2';
   return mat;
 }
 
 export function createLeafMaterial(maps, params, name = 'Leaves', { noFlip = 0.85, cardPuff = 0.45 } = {}) {
   const mat = new THREE.MeshPhysicalMaterial({
-    specularIntensity: 0.45,
+    specularIntensity: 0.5,
     name,
     map: maps?.albedo ?? null,
     normalMap: maps?.normal ?? null,
@@ -169,7 +240,7 @@ export function createLeafMaterial(maps, params, name = 'Leaves', { noFlip = 0.8
   const extra = {
     uTranslucencyMap: { value: maps?.translucency ?? null },
     uTranslucency: { value: 1.0 },
-    uSubsurface: { value: new THREE.Color(params?.colorSubsurface ?? '#a8c43c') },
+    uSubsurface: { value: translucentColor(params?.colorSubsurface ?? '#a8c43c') },
     uNoFlip: { value: noFlip },
     uMeshPuff: { value: cardPuff },
     uShadowLift: { value: leafShadowLift() },
@@ -178,9 +249,11 @@ export function createLeafMaterial(maps, params, name = 'Leaves', { noFlip = 0.8
   mat.userData.uniforms = extra;
   mat.onBeforeCompile = (shader) => {
     patchLeafVertex(shader, extra);
-    const normalBegin = THREE.ShaderChunk.normal_fragment_begin.replace(
+    const normalBegin = rewrite(
+      THREE.ShaderChunk.normal_fragment_begin,
       'normal *= faceDirection;',
       'normal *= (uNoFlip * uCenterNormals) > 0.5 ? 1.0 : faceDirection;',
+      'the canopy normals on back faces',
     );
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -192,13 +265,12 @@ export function createLeafMaterial(maps, params, name = 'Leaves', { noFlip = 0.8
         uniform float uNoFlip;
         uniform float uCenterNormals;
         uniform float uEdgeFade;
-        uniform float uShadowLift;
-        uniform float uShadowDepthScale;
         ${transmissionTint}`,
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
+        ${PLANT_OCCLUSION}
         // the card's geometric normal, toward the viewer (the shading normal is canopy-blended)
         vec3 botanicaFace = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
         if (dot(botanicaFace, vViewPosition) < 0.0) botanicaFace = -botanicaFace;
@@ -221,9 +293,15 @@ export function createLeafMaterial(maps, params, name = 'Leaves', { noFlip = 0.8
         #include <alphatest_fragment>`,
       )
       .replace('#include <normal_fragment_begin>', normalBegin)
-      .replace('#include <lights_fragment_begin>', leafShadowBias(foliageLights('botanica_through(botanicaFace, directLight.direction)')));
+      // the normal turned to the face one sees (mirrored in the leaf's plane where it points to the
+      // other side, keeping its bend round the crown): the sun on that face is reflected
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        normal = normalize(normal - botanicaFace * (2.0 * min(dot(normal, botanicaFace), 0.0)));`)
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+        material.roughness = max(material.roughness, ${CALDERA_LEAF_ROUGHNESS.toFixed(2)});`);
+    plantLight(shader, CALDERA_LEAF_LIGHT, 'botanicaFace');
   };
-  mat.customProgramCacheKey = () => 'botanica-leaf-v9';
+  mat.customProgramCacheKey = () => 'botanica-leaf-v11';
 
   const depth = new THREE.MeshDepthMaterial({
     depthPacking: THREE.RGBADepthPacking,

@@ -27,6 +27,16 @@ export const lowCard = (material, params) => ({
   roll: 40, droop: 0.05, fold: 0.15, curl: 0.12, widthSegments: 1, lengthSegments: 1, normalBlend: 0.8, material, ...params,
 });
 
+// Bough cards of a broadleaved crown: they turn their faces out of the crown, as leaves turn to
+// the light. From outside one looks onto the cards and their neighbours are lit alike, so the
+// crown reads as a mass of leaves, close by and across a wood.
+export const shellCard = (material, params) => lowCard(material, { faceOut: 0.5, faceUp: 0.8, roll: 38, ...params });
+// The same for the trees one walks under: at LOD0 the card is arched along its length and a cross
+// plane gives the bough depth from its side (6 triangles a card; the lower LODs keep flat quads).
+export const boughCard = (material, params) => shellCard(material, {
+  lengthSegments: 2, widthSegments: 1, curl: 0.4, fold: 0, crossPlane: 0.55, ...params,
+});
+
 export const lowBark = (name, params) => makeMaterial('bark', name, { resolution: 512, ...params });
 export const lowClump = (name, params) => makeMaterial('leaf', name, {
   kind: 'clump', clumpLeaves: 120, clumpLeafSize: 0.11, clumpWidth: 0.9, twigWidth: 0.3,

@@ -499,6 +499,26 @@ export function generateTree(doc) {
     for (const s of spines) if (s.rad[0] >= 0.03 * scale) meshCollisionTube(s, node.params, collision, scale);
   }
 
+  // ---- the crown the leaves will fill, from the wood that carries them: its middle and half axes.
+  // crownOut gives the direction out of it at a point.
+  const crownBox = { min: new Vector3(Infinity, Infinity, Infinity), max: new Vector3(-Infinity, -Infinity, -Infinity) };
+  for (const node of nodes.values()) {
+    if (node.type !== 'leaves' || node.enabled === false || !isNodeActive(node, nodes)) continue;
+    for (const s of spinesByNode.get(node.parent) || []) {
+      for (const t of [node.params.start, 0.5 * (node.params.start + node.params.end), node.params.end]) {
+        const p = s.sample(clamp(t, 0, 1)).p;
+        crownBox.min.min(p);
+        crownBox.max.max(p);
+      }
+    }
+  }
+  const crownMid = new Vector3().addVectors(crownBox.min, crownBox.max).multiplyScalar(0.5);
+  const crownAxes = new Vector3().subVectors(crownBox.max, crownBox.min).multiplyScalar(0.5).max(new Vector3(0.05, 0.05, 0.05));
+  const crownOut = (p, out) => {
+    out.set((p.x - crownMid.x) / (crownAxes.x * crownAxes.x), (p.y - crownMid.y) / (crownAxes.y * crownAxes.y), (p.z - crownMid.z) / (crownAxes.z * crownAxes.z));
+    return out.lengthSq() > 1e-12 ? out.normalize() : out.set(0, 1, 0);
+  };
+
   // ---- mesh pass: leaves
   for (const node of nodes.values()) {
     if (node.type !== 'leaves' || node.enabled === false) continue;
@@ -512,7 +532,7 @@ export function generateTree(doc) {
       continue;
     }
     const b = builder('leaf', matId);
-    const added = meshLeaves(node, parentSpines, b, mat, { scale, quality: meshQuality, G, treeSeed, budget: MAX_LEAVES - leafCount, keep: lod.keep, grow: lod.grow });
+    const added = meshLeaves(node, parentSpines, b, mat, { scale, quality: meshQuality, G, treeSeed, budget: MAX_LEAVES - leafCount, keep: lod.keep, grow: lod.grow, crownOut, normalGain: lod.mesh < 1 ? 1.3 : 1 });
     leafCount += added.count;
     if (added.capped) leavesCapped = true;
   }
@@ -797,12 +817,35 @@ function buildLeafTemplates(P, aspect, quality, rng) {
       }
     }
     const idx = [];
+    let plain = 0; // vertices of the card alone, where it has a cross plane
     const row = ws + 1;
     for (let iy = 0; iy < ls; iy++) {
       for (let ix = 0; ix < ws; ix++) {
         const a = iy * row + ix;
         idx.push(a, a + 1, a + row, a + 1, a + row + 1, a + row);
       }
+    }
+    // The cross plane: the bough's profile, a second quad through the card's axis at right angles
+    // to it. A bough has depth: seen along its face the card alone is a line, and the plane fills
+    // it. Only at full mesh quality: the lower LODs keep one plane a card.
+    if (P.crossPlane > 0 && quality >= 0.75) {
+      plain = verts.length;
+      const base = verts.length;
+      const h = width * P.crossPlane * (1 + rng.signed() * 0.15);
+      const ends = [0, 1].map((y) => {
+        // the card's axis at its foot and its tip, and the direction out of its face there
+        const ang = Math.abs(curl) > 1e-3 ? curl * y : 0;
+        const p = Math.abs(curl) > 1e-3 ? { y: Math.sin(ang) / curl, z: -(1 - Math.cos(ang)) / curl } : { y, z: 0 };
+        return { p, n: { y: Math.sin(ang), z: Math.cos(ang) } };
+      });
+      for (const [e, end] of ends.entries()) {
+        for (const side of [-1, 1]) {
+          // (more of the bough's leaves lie above its twig than below)
+          const off = h * (side * 0.5 + 0.18);
+          verts.push({ x: 0, y: end.p.y + end.n.y * off, z: end.p.z + end.n.z * off, lx: side * 0.5 * aspect, ly: e, cross: true, tan: new Vector3(0, end.n.y, end.n.z) });
+        }
+      }
+      idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
     }
     // smooth normals + tangents (+x direction)
     const nrm = verts.map(() => new Vector3());
@@ -817,12 +860,13 @@ function buildLeafTemplates(P, aspect, quality, rng) {
       nrm[idx[t + 2]].add(fn);
     }
     const tan = verts.map((v, vi) => {
+      if (v.tan) return v.tan;
       const ix = vi % row, iy = Math.floor(vi / row);
       const a = verts[iy * row + Math.max(0, ix - 1)], c = verts[iy * row + Math.min(ws, ix + 1)];
       return new Vector3(c.x - a.x, c.y - a.y, c.z - a.z).normalize();
     });
     nrm.forEach((n) => n.normalize());
-    variants.push({ verts, idx, nrm, tan });
+    variants.push({ verts, idx, nrm, tan, plain, plainIdx: plain ? idx.length - 6 : idx.length });
   }
   return variants;
 }
@@ -849,6 +893,7 @@ function meshLeaves(node, parentSpines, b, mat, ctx) {
     const rng = new Rng(hashInts(ctx.treeSeed, hashString(node.id), pi, parent.seed));
     const positions = spawnPositions(P, parent.length, refLength, rng);
     if (P.tipLeaf) positions.push({ t: 1, phi: rng.range(0, Math.PI * 2), tip: true });
+    const boughTint = leafTint(rng.fork(881), G.leafTint);
     const midAt = parent.sample(clamp(0.5 * (P.start + P.end), 0, 1));
     const clusterCenter = midAt.p.clone().addScaledVector(midAt.T, P.size * scale * 0.25);
     const relativeLength = parent.length / refLength;
@@ -872,9 +917,15 @@ function meshLeaves(node, parentSpines, b, mat, ctx) {
       if (P.droop) Dv.addScaledVector(DOWN, P.droop * r.range(0.6, 1.2));
       Dv.normalize();
 
-      // facing: blend from "away from the stem" toward the sky
+      // What the card turns its face to: the sky or, with faceOut, the outside of the crown, as the
+      // leaves of a real crown turn to the light outside it. From outside one then looks onto the
+      // cards rather than along them, and neighbouring cards are lit alike, not each its own way.
+      let light = UP;
+      if (P.faceOut > 0) light = ctx.crownOut(at.p, clusterN).lerp(UP, 1 - P.faceOut).normalize().clone();
+
+      // facing: blend from "away from the stem" toward the light (the sky, or the outside of the crown)
       const away = R.clone().addScaledVector(Dv, -R.dot(Dv));
-      const sky = UP.clone().addScaledVector(Dv, -UP.dot(Dv));
+      const sky = light.clone().addScaledVector(Dv, -light.dot(Dv));
       if (away.lengthSq() < 1e-6) away.copy(at.N);
       away.normalize();
       if (sky.lengthSq() > 1e-6) {
@@ -895,25 +946,37 @@ function meshLeaves(node, parentSpines, b, mat, ctx) {
       if (sp.tip) pos.addScaledVector(at.T, 0);
 
       const tpl = templates[r.int(templates.length)];
-      const cell = layout.cells[r.int(layout.cells.length)];
-      const tint = leafTint(r, G.leafTint);
+      const cellIndex = r.int(layout.cells.length);
+      const cell = layout.cells[cellIndex];
+      // (the cross plane shows another of the atlas' boughs than the card it crosses)
+      const crossCell = layout.cells[(cellIndex + 1) % layout.cells.length];
+      // The tint is the bough's (the parent's), a card's own share of it small: boughs lighter and
+      // darker read as the crown's form, cards lighter and darker side by side as a flicker.
+      const own = leafTint(r, G.leafTint);
+      const tint = [0, 1, 2].map((c) => boughTint[c] * (1 + (own[c] - 1) * 0.3));
       const flexBase = parent.flexAt(sp.t);
       const flutter = P.flutter;
       const base = b.vertexCount;
       cardCenter.copy(pos).addScaledVector(Dv, 0.42 * size);
-      const nb = P.normalBlend ?? 0.55;
+      // (the lower levels of detail are seen from afar: their cards take more of the crown's normal)
+      const nb = Math.min(1, (P.normalBlend ?? 0.55) * ctx.normalGain);
 
-      for (let vi = 0; vi < tpl.verts.length; vi++) {
+      // (a share of the cards without their cross plane: their own stream, the others' values stay)
+      const crossed = tpl.plain > 0 && (P.crossShare >= 1 || r.fork(613).next() < P.crossShare);
+      const vertCount = crossed ? tpl.verts.length : tpl.plain || tpl.verts.length;
+      const idxCount = crossed ? tpl.idx.length : tpl.plainIdx;
+      for (let vi = 0; vi < vertCount; vi++) {
         const v = tpl.verts[vi];
         wp.copy(pos).addScaledVector(X, v.x * size).addScaledVector(Dv, v.y * size).addScaledVector(Nv, v.z * size);
         const tn = tpl.nrm[vi], tt = tpl.tan[vi];
         wn.set(0, 0, 0).addScaledVector(X, tn.x).addScaledVector(Dv, tn.y).addScaledVector(Nv, tn.z).normalize();
         rawWn.copy(Nv);
         cardOff.subVectors(wp, cardCenter);
+        wt.set(0, 0, 0).addScaledVector(X, tt.x).addScaledVector(Dv, tt.y).addScaledVector(Nv, tt.z);
         if (nb > 0) {
           const rx = (v.lx / Math.max(0.1, layout.aspect)) * 2;
           const ry = (v.ly - 0.45) * 2;
-          wn.addScaledVector(X, rx * 0.36 * nb).addScaledVector(Dv, ry * 0.26 * nb).normalize();
+          wn.addScaledVector(wt, rx * 0.36 * nb).addScaledVector(Dv, ry * 0.26 * nb).normalize();
           clusterN.subVectors(wp, clusterCenter);
           if (clusterN.lengthSq() > 1e-6) {
             clusterN.normalize();
@@ -921,12 +984,14 @@ function meshLeaves(node, parentSpines, b, mat, ctx) {
             wn.lerp(clusterN, nb * 0.42).normalize();
           }
         }
-        wt.set(0, 0, 0).addScaledVector(X, tt.x).addScaledVector(Dv, tt.y).addScaledVector(Nv, tt.z);
         wt.addScaledVector(wn, -wt.dot(wn)).normalize();
-        const [u, vv] = leafUV(cell, layout.aspect, v.lx, v.ly);
+        const [u, vv] = leafUV(v.cross ? crossCell : cell, layout.aspect, v.lx, v.ly);
         b.vertex(wp, wn, wt, 1, u, vv, flexBase, flutter * v.ly, tint, 1, rawWn, cardOff);
       }
-      for (const k of tpl.idx) b.idx.push(base + k);
+      for (let k = 0; k < idxCount; k++) b.idx.push(base + tpl.idx[k]);
+      // (a cross plane shows the bough's leaves a second time: they shade the crown once)
+      b.leafArea = (b.leafArea ?? 0) + size * size;
+      b.meshArea = (b.meshArea ?? 0) + size * size * (crossed ? 1 + P.crossPlane : 1);
       b.normalBlend = Math.max(b.normalBlend ?? 0, P.normalBlend);
       b.cardPuff = Math.max(b.cardPuff ?? 0, P.cardPuff ?? 0.45);
       b.cardSize = Math.max(b.cardSize ?? 0, P.size * scale);
@@ -1084,12 +1149,15 @@ function meshGrass(node, b, mat, ctx) {
 // outer leaves stay bright, the underside and the core of the crown get dark, and so does a
 // bough that hangs below another one.
 
+// Rays over the upper hemisphere, weighted alike: leaves face every way. The low ring matters
+// under a crown, which is lit from its sides, below the leaves over it.
 const SKY_DIRS = (() => {
-  const dirs = [{ x: 0, y: 1, z: 0, w: 0.28 }];
-  const el = 38 * DEG;
-  for (let k = 0; k < 6; k++) {
-    const az = (k / 6) * Math.PI * 2 + 0.4;
-    dirs.push({ x: Math.cos(el) * Math.cos(az), y: Math.sin(el), z: Math.cos(el) * Math.sin(az), w: 0.12 });
+  const dirs = [{ x: 0, y: 1, z: 0, w: 0.16 }];
+  for (const [el, w, turn] of [[50 * DEG, 0.07, 0.4], [16 * DEG, 0.07, 0.9]]) {
+    for (let k = 0; k < 6; k++) {
+      const az = (k / 6) * Math.PI * 2 + turn;
+      dirs.push({ x: Math.cos(el) * Math.cos(az), y: Math.sin(el), z: Math.cos(el) * Math.sin(az), w });
+    }
   }
   return dirs;
 })();
@@ -1112,6 +1180,7 @@ function bakeSkyVisibility(builders, min, max) {
   for (const b of builders) {
     if (b.kind !== 'leaf') continue;
     const P = b.pos, I = b.idx;
+    const share = b.meshArea > 0 ? b.leafArea / b.meshArea : 1;
     for (let t = 0; t < I.length; t += 3) {
       const a = I[t] * 3, c = I[t + 1] * 3, d = I[t + 2] * 3;
       const ux = P[c] - P[a], uy = P[c + 1] - P[a + 1], uz = P[c + 2] - P[a + 2];
@@ -1127,7 +1196,7 @@ function bakeSkyVisibility(builders, min, max) {
         const ix = clamp(Math.floor((x - o[0]) / cell), 0, nx - 1);
         const iy = clamp(Math.floor((y - o[1]) / cell), 0, ny - 1);
         const iz = clamp(Math.floor((z - o[2]) / cell), 0, nz - 1);
-        dens[at(ix, iy, iz)] += area * 0.25 * k;
+        dens[at(ix, iy, iz)] += area * 0.25 * k * share;
       }
     }
   }
@@ -1257,8 +1326,10 @@ function finalize(builders, G) {
       const sky = skyAt(px, py, pz);
       let occ = 1 - sky;
       if (b.kind === 'bark') occ = occ * 0.85 + (1 - smoothstep(groundY, groundY + 0.6, py)) * 0.25;
-      // leaves pass light on to the ones below: foliage never gets as dark as wood
-      let ao = 1 - aoK * clamp(b.kind === 'leaf' ? occ * 0.62 : occ, 0, 0.9);
+      // (The engine takes this as the occlusion of the sky's and the scattered light, not of the
+      // sun's: at full strength the inside and the underside of a crown are dark against its
+      // sunlit shell, which is what makes it read as a crown from afar.)
+      let ao = 1 - aoK * clamp(occ, 0, 0.9);
       ao *= 1 - aoK * (1 - b.occl[v]);
 
       if (b.kind === 'leaf') {

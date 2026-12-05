@@ -78,7 +78,7 @@ export const useStore = create((set, get) => {
       autoRotate: false,
       leafVolume: true,
       centerNormals: 1.0,
-      leafPuff: 1.0,
+      leafPuff: 0, // cards turned to the camera: off, as Caldera draws them
       lod: 0, // 0 | 1 | 2 | 'auto' (by camera distance, same ranges as the Godot export)
     },
     result: null,
