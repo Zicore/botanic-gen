@@ -1076,6 +1076,111 @@ function meshGrass(node, b, mat, ctx) {
 }
 
 // ---------------------------------------------------------------------------
+// Sky visibility: how much of the sky a point in the crown still sees through the foliage.
+//
+// The leaf area of every card is splatted into a coarse grid; from each cell, rays toward the
+// upper hemisphere add up the leaf area they cross (Beer-Lambert, as for a real canopy). This
+// is what SpeedTree bakes per vertex by ray casting, at the cost of a few thousand grid cells:
+// outer leaves stay bright, the underside and the core of the crown get dark, and so does a
+// bough that hangs below another one.
+
+const SKY_DIRS = (() => {
+  const dirs = [{ x: 0, y: 1, z: 0, w: 0.28 }];
+  const el = 38 * DEG;
+  for (let k = 0; k < 6; k++) {
+    const az = (k / 6) * Math.PI * 2 + 0.4;
+    dirs.push({ x: Math.cos(el) * Math.cos(az), y: Math.sin(el), z: Math.cos(el) * Math.sin(az), w: 0.12 });
+  }
+  return dirs;
+})();
+
+function bakeSkyVisibility(builders, min, max) {
+  const ext = [max.x - min.x, max.y - min.y, max.z - min.z];
+  const cell = Math.max(Math.max(...ext) / 20, 1e-3);
+  // one empty cell of padding on every side
+  const n = ext.map((e) => clamp(Math.ceil(e / cell) + 2, 3, 28));
+  const [nx, ny, nz] = n;
+  const o = [min.x - cell, min.y - cell, min.z - cell];
+  const at = (ix, iy, iz) => (iz * ny + iy) * nx + ix;
+  let dens = new Float32Array(nx * ny * nz);
+  let leafArea = 0;
+
+  // optical depth per meter: leaf area per volume x mean projection of randomly turned
+  // leaves (0.5) x the share of a card its texture covers (about half). Cards overlap far
+  // more than real leaves do, which the last factor takes back out.
+  const k = (0.5 * 0.5 * 0.55) / (cell * cell * cell);
+  for (const b of builders) {
+    if (b.kind !== 'leaf') continue;
+    const P = b.pos, I = b.idx;
+    for (let t = 0; t < I.length; t += 3) {
+      const a = I[t] * 3, c = I[t + 1] * 3, d = I[t + 2] * 3;
+      const ux = P[c] - P[a], uy = P[c + 1] - P[a + 1], uz = P[c + 2] - P[a + 2];
+      const vx = P[d] - P[a], vy = P[d + 1] - P[a + 1], vz = P[d + 2] - P[a + 2];
+      const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
+      const area = 0.5 * Math.sqrt(cx * cx + cy * cy + cz * cz);
+      leafArea += area;
+      const mx = (P[a] + P[c] + P[d]) / 3, my = (P[a + 1] + P[c + 1] + P[d + 1]) / 3, mz = (P[a + 2] + P[c + 2] + P[d + 2]) / 3;
+      // big cards span several cells: spread the area over the centroid and three inner points
+      for (let s = 0; s < 4; s++) {
+        const q = s === 0 ? -1 : I[t + s - 1] * 3;
+        const x = q < 0 ? mx : (mx + P[q]) * 0.5, y = q < 0 ? my : (my + P[q + 1]) * 0.5, z = q < 0 ? mz : (mz + P[q + 2]) * 0.5;
+        const ix = clamp(Math.floor((x - o[0]) / cell), 0, nx - 1);
+        const iy = clamp(Math.floor((y - o[1]) / cell), 0, ny - 1);
+        const iz = clamp(Math.floor((z - o[2]) / cell), 0, nz - 1);
+        dens[at(ix, iy, iz)] += area * 0.25 * k;
+      }
+    }
+  }
+  if (leafArea <= 0) return () => 1;
+
+  // one box-blur pass per axis: cards are larger than the points they were splatted at
+  for (let axis = 0; axis < 3; axis++) {
+    const out = new Float32Array(dens.length);
+    const step = axis === 0 ? 1 : axis === 1 ? nx : nx * ny;
+    const len = n[axis];
+    for (let i = 0; i < dens.length; i++) {
+      const pos = axis === 0 ? i % nx : axis === 1 ? Math.floor(i / nx) % ny : Math.floor(i / (nx * ny));
+      out[i] = (dens[i] * 2 + (pos > 0 ? dens[i - step] : 0) + (pos < len - 1 ? dens[i + step] : 0)) * 0.25;
+    }
+    dens = out;
+  }
+
+  const vis = new Float32Array(dens.length);
+  for (let iz = 0; iz < nz; iz++) {
+    for (let iy = 0; iy < ny; iy++) {
+      for (let ix = 0; ix < nx; ix++) {
+        let sum = 0;
+        for (const d of SKY_DIRS) {
+          // start one cell out: a card does not hide the sky from itself
+          let x = ix + 0.5 + d.x, y = iy + 0.5 + d.y, z = iz + 0.5 + d.z, depth = 0;
+          while (x >= 0 && y < ny && z >= 0 && x < nx && z < nz) {
+            depth += dens[at(x | 0, y | 0, z | 0)];
+            x += d.x; y += d.y; z += d.z;
+          }
+          sum += d.w * Math.exp(-depth * cell);
+        }
+        vis[at(ix, iy, iz)] = sum;
+      }
+    }
+  }
+
+  // trilinear lookup between cell centers
+  return (px, py, pz) => {
+    const fx = clamp((px - o[0]) / cell - 0.5, 0, nx - 1.001), fy = clamp((py - o[1]) / cell - 0.5, 0, ny - 1.001), fz = clamp((pz - o[2]) / cell - 0.5, 0, nz - 1.001);
+    const ix = fx | 0, iy = fy | 0, iz = fz | 0;
+    const tx = fx - ix, ty = fy - iy, tz = fz - iz;
+    const i = at(ix, iy, iz);
+    const row = nx, slab = nx * ny;
+    const a = vis[i] + (vis[i + 1] - vis[i]) * tx;
+    const b = vis[i + row] + (vis[i + row + 1] - vis[i + row]) * tx;
+    const c = vis[i + slab] + (vis[i + slab + 1] - vis[i + slab]) * tx;
+    const d = vis[i + slab + row] + (vis[i + slab + row + 1] - vis[i + slab + row]) * tx;
+    const lo = a + (b - a) * ty, hi = c + (d - c) * ty;
+    return lo + (hi - lo) * tz;
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Finalize: canopy-normal blending, vertex AO, flex normalization, typed arrays
 
 function finalize(builders, G) {
@@ -1110,6 +1215,7 @@ function finalize(builders, G) {
   const q = new Vector3(), hullN = new Vector3(), n = new Vector3(), t = new Vector3();
   const aoK = G.aoStrength;
   const groundY = Math.max(0, all.min.y);
+  const skyAt = bakeSkyVisibility(builders, all.min, all.max);
 
   for (const b of builders) {
     const count = b.vertexCount;
@@ -1123,7 +1229,6 @@ function finalize(builders, G) {
     for (let v = 0; v < count; v++) {
       const px = b.pos[v * 3], py = b.pos[v * 3 + 1], pz = b.pos[v * 3 + 2];
       q.set((px - center.x) / radii.x, (py - center.y) / radii.y, (pz - center.z) / radii.z);
-      const d = q.length();
 
       if (blend > 0) {
         hullN.set(q.x / radii.x, q.y / radii.y, q.z / radii.z);
@@ -1132,7 +1237,12 @@ function finalize(builders, G) {
           n.set(nrm[v * 3], nrm[v * 3 + 1], nrm[v * 3 + 2]);
           // keep the card's facing hemisphere so lighting does not invert on the back side
           if (blend >= 0.25 && n.dot(hullN) < 0) n.negate();
-          n.lerp(hullN, blend * 0.68).normalize();
+          n.lerp(hullN, blend * 0.68);
+          // The underside of a crown is lit by the sky's horizon and the ground, and its leaves
+          // hang with their faces outward: normals that point down turn toward the side
+          // (SpeedTree's "range"), or the lower half of every crown goes black.
+          if (n.y < 0) n.y *= 1 - 0.7 * Math.min(1, blend * 1.5);
+          n.normalize();
           nrm[v * 3] = n.x; nrm[v * 3 + 1] = n.y; nrm[v * 3 + 2] = n.z;
           t.set(tan[v * 4], tan[v * 4 + 1], tan[v * 4 + 2]);
           t.addScaledVector(n, -t.dot(n));
@@ -1143,22 +1253,20 @@ function finalize(builders, G) {
         }
       }
 
-      // occlusion: deeper inside the canopy and lower down = darker
-      const inside = 1 - smoothstep(0.25, 1.05, d);
-      const low = 1 - smoothstep(canopy.min.y, canopy.max.y, py);
-      let occ = inside * 0.7 + low * 0.25 * (foliageVerts > 0 ? 1 : 0);
-      if (b.kind === 'bark') occ = occ * 0.8 + (1 - smoothstep(groundY, groundY + 0.6, py)) * 0.25;
-      let ao = 1 - aoK * clamp(occ, 0, 0.9);
+      // occlusion: the less sky a point sees through the foliage, the darker
+      const sky = skyAt(px, py, pz);
+      let occ = 1 - sky;
+      if (b.kind === 'bark') occ = occ * 0.85 + (1 - smoothstep(groundY, groundY + 0.6, py)) * 0.25;
+      // leaves pass light on to the ones below: foliage never gets as dark as wood
+      let ao = 1 - aoK * clamp(b.kind === 'leaf' ? occ * 0.62 : occ, 0, 0.9);
       ao *= 1 - aoK * (1 - b.occl[v]);
 
-
-
-
       if (b.kind === 'leaf') {
-        const sunLift = smoothstep(0.55, 1.12, d) * (0.3 + 0.7 * (1 - low));
-        const aoR = Math.pow(ao, 1.12) * (0.97 + 0.06 * sunLift);
-        const aoG = Math.pow(ao, 0.94) * (0.99 + 0.04 * sunLift);
-        const aoB = Math.pow(ao, 1.04) * (1.02 - 0.04 * sunLift);
+        // and that light is green: the shade inside a crown is more saturated, not grey
+        const sunLift = smoothstep(0.45, 0.95, sky);
+        const aoR = Math.pow(ao, 1.3) * (0.97 + 0.06 * sunLift);
+        const aoG = Math.pow(ao, 0.86) * (0.99 + 0.04 * sunLift);
+        const aoB = Math.pow(ao, 1.35) * (1.02 - 0.04 * sunLift);
         color[v * 4] = clamp(b.tint[v * 3] * aoR, 0, 1);
         color[v * 4 + 1] = clamp(b.tint[v * 3 + 1] * aoG, 0, 1);
         color[v * 4 + 2] = clamp(b.tint[v * 3 + 2] * aoB, 0, 1);

@@ -2,6 +2,7 @@
 // The wind and foliage math mirrors export/godot shaders so the preview matches the engine.
 
 import * as THREE from 'three';
+import { FOLIAGE_LIGHT, LEAF_SHADOW_FLOOR, leafShadowLift } from '../materials/foliageLight.js';
 
 export const windUniforms = {
   uTime: { value: 0 },
@@ -13,21 +14,32 @@ export const windUniforms = {
 export const foliageUniforms = {
   uCenterNormals: { value: 1.0 },
   uCardPuff: { value: 1.0 },
+  uEdgeFade: { value: 1.0 },
+  uShadowDepthScale: { value: 0.02 }, // 1 / depth range of the sun's shadow camera
 };
 
-// The transmission mask is zero on bark in the impostor atlas. Both LOD paths
-// use the shadowed light and the same grazing/back-light response as Godot BACKLIGHT.
+// Leaf lighting (see materials/foliageLight.js): replaces the diffuse term of every direct light.
+// The transmission mask is zero on bark in the impostor atlas. Light that shines through is
+// shadowed like the rest, so only the first layer of leaves glows.
+// `through` is a GLSL expression: how far the light is on the far side of the leaf (0..1).
 const directCall = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
-export const foliageLights = THREE.ShaderChunk.lights_fragment_begin.replaceAll(directCall,
-  `${directCall}
-  {
-    float backWeight = 1.0 - saturate(dot(geometryNormal, directLight.direction));
-    reflectedLight.directDiffuse += directLight.color * backWeight * BRDF_Lambert(botanicaTransmission);
+export const foliageLights = (through) => THREE.ShaderChunk.lights_fragment_begin.replaceAll(directCall,
+  `{
+    vec3 botanicaSpecular = reflectedLight.directSpecular;
+    ${directCall}
+    float botanicaNoL = dot(geometryNormal, directLight.direction);
+    float botanicaVoL = dot(geometryViewDir, directLight.direction);
+    float botanicaThrough = ${through};
+    vec2 botanicaLit = botanica_foliage_light(botanicaNoL, botanicaThrough, botanicaVoL);
+    reflectedLight.directDiffuse += directLight.color * ((botanicaLit.x - saturate(botanicaNoL)) * BRDF_Lambert(material.diffuseColor) + botanicaLit.y * BRDF_Lambert(botanicaTransmission));
+    // no highlight on a face the light does not reach
+    reflectedLight.directSpecular = mix(reflectedLight.directSpecular, botanicaSpecular, botanicaThrough);
   }`);
 
 export const transmissionTint = /* glsl */ `
+${FOLIAGE_LIGHT}
 vec3 transmittedLeafColor(vec3 albedo, vec3 pigment, float mask) {
-  return albedo * mix(vec3(1.0), sqrt(pigment), 0.8) * (1.45 * mask);
+  return albedo * botanica_transmission_tint(pigment) * mask;
 }`;
 
 export const WIND_GLSL = /* glsl */ `
@@ -66,8 +78,8 @@ uniform float uMeshPuff;
 attribute vec3 rawNormal;
 attribute vec3 cardOffset;
 
-// Shortest-arc rotation of a leaf card around its own center (p - dP) toward the camera,
-// preserving the card's individual roll, curl, and size while opening up edge-on cards.
+${FOLIAGE_LIGHT}
+// Turns a leaf card around its own center (p - dP) toward the camera (botanica_puff).
 vec3 botanicaPuff(vec3 p, vec3 dP, vec3 cardN, float puff) {
   if (puff <= 0.001 || dot(dP, dP) < 1e-8) return p;
   bool ortho = projectionMatrix[3][3] == 1.0;
@@ -76,10 +88,7 @@ vec3 botanicaPuff(vec3 p, vec3 dP, vec3 cardN, float puff) {
     ? normalize(vec3(modelViewMatrix[0][2], modelViewMatrix[1][2], modelViewMatrix[2][2]))
     : normalize(camPos - (p - dP));
   vec3 n0 = dot(cardN, cardN) > 0.01 ? normalize(cardN) : vec3(0.0, 1.0, 0.0);
-  float grazing = 1.0 - abs(dot(n0, viewDir));
-  float k = clamp(puff * grazing * 0.65, 0.0, 0.75);
-  vec3 dP_rot = (dP + n0 * dot(dP, viewDir) * k) * inversesqrt(1.0 + k * k * grazing);
-  return p + (dP_rot - dP);
+  return p + (botanica_puff(dP, n0, viewDir, puff) - dP);
 }
 `;
 
@@ -90,10 +99,23 @@ function patchWind(shader) {
     .replace('#include <begin_vertex>', `#include <begin_vertex>\ntransformed = botanicaWind(transformed, objectNormal, wind);`);
 }
 
+// A leaf card stands for a shell of foliage about a third of a card thick (leafShadowLift).
+// Its shadow is looked up that far out along the canopy normal and that far toward the sun,
+// which keeps a card from shadowing itself and its direct neighbours (cards lie at grazing
+// angles to the sun), while other boughs still shade it. The lookup starts from the card as it
+// lies in the shadow map: flat, not turned toward the camera.
+const leafShadowCoords = THREE.ShaderChunk.shadowmap_vertex
+  .replaceAll('].shadowNormalBias', '].shadowNormalBias + uShadowLift')
+  .replaceAll('worldPosition + vec4( shadowWorldNormal', '( modelMatrix * vec4( botanicaFlat, 1.0 ) ) + vec4( shadowWorldNormal');
+const leafShadowBias = (chunk) => chunk
+  .replaceAll('directionalLightShadow.shadowBias', '( directionalLightShadow.shadowBias - uShadowLift * uShadowDepthScale )')
+  .replaceAll('? getShadow( directionalShadowMap', `? ${LEAF_SHADOW_FLOOR} + ${1 - LEAF_SHADOW_FLOOR} * getShadow( directionalShadowMap`);
+
 function patchLeafVertex(shader, extra) {
   Object.assign(shader.uniforms, windUniforms, foliageUniforms, extra);
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', `#include <common>\n${WIND_GLSL}\n${FOLIAGE_PUFF_GLSL}`)
+    .replace('#include <common>', `#include <common>\nuniform float uShadowLift;\nvec3 botanicaFlat;\n${WIND_GLSL}\n${FOLIAGE_PUFF_GLSL}`)
+    .replace('#include <shadowmap_vertex>', leafShadowCoords)
     .replace(
       '#include <beginnormal_vertex>',
       `#include <beginnormal_vertex>
@@ -103,6 +125,7 @@ function patchLeafVertex(shader, extra) {
     .replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
+      botanicaFlat = botanicaWind(transformed, objectNormal, wind);
       transformed = botanicaPuff(transformed, cardOffset, botanicaRawN, uCardPuff * uMeshPuff);
       transformed = botanicaWind(transformed, objectNormal, wind);`,
     );
@@ -128,18 +151,19 @@ export function createBarkMaterial(maps, name = 'Bark') {
 
 export function createLeafMaterial(maps, params, name = 'Leaves', { noFlip = 0.85, cardPuff = 0.45 } = {}) {
   const mat = new THREE.MeshPhysicalMaterial({
-    specularIntensity: 0.28,
+    specularIntensity: 0.45,
     name,
     map: maps?.albedo ?? null,
     normalMap: maps?.normal ?? null,
     roughnessMap: maps?.orm ?? null,
+    aoMap: maps?.orm ?? null,
     roughness: 1,
     metalness: 0,
     vertexColors: true,
     side: THREE.DoubleSide,
     alphaTest: params?.alphaCutoff ?? 0.45,
     alphaToCoverage: true,
-    envMapIntensity: 0.7,
+    envMapIntensity: 0.4,
     color: maps ? 0xffffff : 0x4a7a30,
   });
   const extra = {
@@ -148,6 +172,8 @@ export function createLeafMaterial(maps, params, name = 'Leaves', { noFlip = 0.8
     uSubsurface: { value: new THREE.Color(params?.colorSubsurface ?? '#a8c43c') },
     uNoFlip: { value: noFlip },
     uMeshPuff: { value: cardPuff },
+    uShadowLift: { value: leafShadowLift() },
+    uEdgeFade: foliageUniforms.uEdgeFade,
   };
   mat.userData.uniforms = extra;
   mat.onBeforeCompile = (shader) => {
@@ -165,11 +191,17 @@ export function createLeafMaterial(maps, params, name = 'Leaves', { noFlip = 0.8
         uniform vec3 uSubsurface;
         uniform float uNoFlip;
         uniform float uCenterNormals;
+        uniform float uEdgeFade;
+        uniform float uShadowLift;
+        uniform float uShadowDepthScale;
         ${transmissionTint}`,
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
+        // the card's geometric normal, toward the viewer (the shading normal is canopy-blended)
+        vec3 botanicaFace = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+        if (dot(botanicaFace, vViewPosition) < 0.0) botanicaFace = -botanicaFace;
         vec3 botanicaTransmission = vec3(0.0);
         #ifdef USE_MAP
           botanicaTransmission = transmittedLeafColor(diffuseColor.rgb, uSubsurface, texture2D(uTranslucencyMap, vMapUv).r * uTranslucency);
@@ -183,13 +215,15 @@ export function createLeafMaterial(maps, params, name = 'Leaves', { noFlip = 0.8
           vec2 botanicaDx = dFdx(vMapUv * botanicaTs), botanicaDy = dFdy(vMapUv * botanicaTs);
           float botanicaLod = max(0.0, 0.5 * log2(max(dot(botanicaDx, botanicaDx), dot(botanicaDy, botanicaDy))));
           diffuseColor.a *= 1.0 + botanicaLod * 0.25;
+          // a card seen edge-on is a streak of stretched texels: let it dissolve instead
+          diffuseColor.a *= mix(1.0, smoothstep(0.0, 0.18, dot(botanicaFace, normalize(vViewPosition))), uEdgeFade);
         #endif
         #include <alphatest_fragment>`,
       )
       .replace('#include <normal_fragment_begin>', normalBegin)
-      .replace('#include <lights_fragment_begin>', foliageLights);
+      .replace('#include <lights_fragment_begin>', leafShadowBias(foliageLights('botanica_through(botanicaFace, directLight.direction)')));
   };
-  mat.customProgramCacheKey = () => 'botanica-leaf-v3';
+  mat.customProgramCacheKey = () => 'botanica-leaf-v9';
 
   const depth = new THREE.MeshDepthMaterial({
     depthPacking: THREE.RGBADepthPacking,
@@ -197,18 +231,14 @@ export function createLeafMaterial(maps, params, name = 'Leaves', { noFlip = 0.8
     alphaTest: params?.alphaCutoff ?? 0.45,
     side: THREE.DoubleSide,
   });
+  // the shadow comes from the cards as they lie, not turned toward the light
   depth.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, windUniforms, foliageUniforms, extra);
+    Object.assign(shader.uniforms, windUniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${WIND_GLSL}\n${FOLIAGE_PUFF_GLSL}`)
-      .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        transformed = botanicaPuff(transformed, cardOffset, rawNormal, uCardPuff * uMeshPuff * 0.5);
-        transformed = botanicaWind(transformed, normal, wind);`,
-      );
+      .replace('#include <common>', `#include <common>\n${WIND_GLSL}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\ntransformed = botanicaWind(transformed, normal, wind);`);
   };
-  depth.customProgramCacheKey = () => 'botanica-leaf-depth-v3';
+  depth.customProgramCacheKey = () => 'botanica-leaf-depth-v5';
   mat.userData.depthMaterial = depth;
   return mat;
 }

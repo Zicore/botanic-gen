@@ -15,6 +15,7 @@
 import * as THREE from 'three';
 import { dataTexture } from '../materials/gpu.js';
 import { foliageLights, transmissionTint } from '../viewer/materials.js';
+import { FOLIAGE_LIGHT } from '../materials/foliageLight.js';
 
 export const IMPOSTOR_DEFAULTS = { frames: 8, frameSize: 128 };
 
@@ -49,14 +50,24 @@ export function impostorSphere(result) {
 
 const BAKE_VERT = /* glsl */ `
 attribute vec4 acolor;
+attribute vec3 rawNormal;
+attribute vec3 cardOffset;
+uniform vec3 bakeView; // toward the bake camera
+uniform float cardPuff;
 varying vec2 vUv;
 varying vec4 vColor;
 varying vec3 vNormal;
+${FOLIAGE_LIGHT}
 void main() {
   vUv = uv;
   vColor = acolor;
   vNormal = normal;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  // leaf cards open toward the view as on the mesh LODs, so the billboard is as full as they are
+  vec3 p = position;
+  if (cardPuff > 0.001 && dot(cardOffset, cardOffset) > 1e-8 && dot(rawNormal, rawNormal) > 0.01) {
+    p += botanica_puff(cardOffset, normalize(rawNormal), bakeView, cardPuff) - cardOffset;
+  }
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 }`;
 
 const BAKE_FRAG = /* glsl */ `
@@ -118,6 +129,8 @@ export function bakeImpostor(renderer, result, textures, { frames = IMPOSTOR_DEF
     geo.setAttribute('normal', new THREE.BufferAttribute(A.normal, 3));
     geo.setAttribute('uv', new THREE.BufferAttribute(A.uv, 2));
     geo.setAttribute('acolor', new THREE.BufferAttribute(A.color, 4));
+    if (A.rawNormal) geo.setAttribute('rawNormal', new THREE.BufferAttribute(A.rawNormal, 3));
+    if (A.cardOffset) geo.setAttribute('cardOffset', new THREE.BufferAttribute(A.cardOffset, 3));
     geo.setIndex(new THREE.BufferAttribute(g.index, 1));
     const t = textures.get(g.materialId);
     const isLeaf = g.kind === 'leaf';
@@ -133,7 +146,9 @@ export function bakeImpostor(renderer, result, textures, { frames = IMPOSTOR_DEF
         isLeaf: { value: isLeaf },
         alphaCutoff: { value: t?.params.alphaCutoff ?? 0.45 },
         bakePass: { value: 0 },
-        depthDarken: { value: 0.45 },
+        depthDarken: { value: 0.3 }, // the vertex colours already carry the crown's own shade
+        bakeView: { value: new THREE.Vector3(0, 0, 1) },
+        cardPuff: { value: isLeaf && A.cardOffset ? g.cardPuff ?? 0.45 : 0 },
       },
     });
     const mesh = new THREE.Mesh(geo, mat);
@@ -171,6 +186,7 @@ export function bakeImpostor(renderer, result, textures, { frames = IMPOSTOR_DEF
       cam.up.copy(up0);
       cam.lookAt(center);
       cam.updateMatrixWorld();
+      for (const m of meshes) m.material.uniforms.bakeView.value.copy(d);
       renderPass(0, bufA);
       renderPass(1, bufN);
       // 2×2 supersampled, coverage-weighted downsample into tile (i, j); GL rows run bottom-up
@@ -368,7 +384,7 @@ export function createImpostorMesh(bake, { alphaCutoff = 0.4, subsurface = '#a8c
       .replace('#include <begin_vertex>', 'vec3 transformed = impostorVertex(position.xy, modelMatrix, viewMatrix, projectionMatrix);');
 
   // envMapIntensity matches the leaf material, so the sky tint is the same as on the mesh LODs
-  const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, side: THREE.DoubleSide, alphaTest: alphaCutoff, alphaToCoverage: true, envMapIntensity: 0.7 });
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, side: THREE.DoubleSide, alphaTest: alphaCutoff, alphaToCoverage: true, envMapIntensity: 0.4 });
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = patchVertex(shader);
@@ -382,7 +398,7 @@ export function createImpostorMesh(bake, { alphaCutoff = 0.4, subsurface = '#a8c
         vec3 normal = normalize(mat3(viewMatrix) * impNormal);
         vec3 nonPerturbedNormal = normal;`,
       )
-      .replace('#include <lights_fragment_begin>', foliageLights);
+      .replace('#include <lights_fragment_begin>', foliageLights('botanica_through_crown(botanicaVoL)'));
   };
   mat.customProgramCacheKey = () => 'botanica-impostor';
 

@@ -2,6 +2,8 @@
 // Vertex data contract (written by the generator):
 //   COLOR.rgb = baked AO × tint     UV2.x = branch flex (0..1)     UV2.y = leaf flutter (0..1)
 
+import { FOLIAGE_LIGHT, LEAF_SHADOW_FLOOR } from '../materials/foliageLight.js';
+
 const WIND = /* glsl */ `
 group_uniforms wind;
 uniform float wind_strength : hint_range(0.0, 3.0) = 0.35;
@@ -29,13 +31,34 @@ vec3 botanica_wind(vec3 p, vec3 n, vec2 w, float t, vec3 origin) {
 }
 `;
 
-// Godot multiplies diffuse lighting (including BACKLIGHT) by ALBEDO.
-const backlightTint = 'mix(vec3(1.0), sqrt(subsurface_color), 0.8) * 1.45';
+// Leaf lighting, the same functions as in the viewport. Godot multiplies the diffuse light by
+// ALBEDO afterwards, so BACKLIGHT carries the transmitted colour relative to the albedo.
+// through: how far the light is on the far side of the leaf (0..1), a GLSL expression.
+const foliageLight = (through) => `void light() {
+	float NoL = dot(NORMAL, LIGHT);
+	float through = ${through};
+	vec2 lit = botanica_foliage_light(NoL, through, dot(VIEW, LIGHT));
+	// leaves let part of the sun through: its shadow on foliage is never black
+	float sun = LIGHT_IS_DIRECTIONAL ? mix(shadow_floor, 1.0, ATTENUATION) : ATTENUATION;
+	DIFFUSE_LIGHT += LIGHT_COLOR * sun * (lit.x + lit.y * BACKLIGHT) / PI;
+
+	// highlight (GGX, as Godot's own model), only on a face the light reaches
+	vec3 H = normalize(VIEW + LIGHT);
+	float cNoL = max(NoL, 0.0);
+	float cNoV = max(dot(NORMAL, VIEW), 1e-4);
+	float cNoH = max(dot(NORMAL, H), 0.0);
+	float a2 = ROUGHNESS * ROUGHNESS * ROUGHNESS * ROUGHNESS;
+	float d = cNoH * cNoH * (a2 - 1.0) + 1.0;
+	float vis = 0.5 / max(cNoL * sqrt(cNoV * cNoV * (1.0 - a2) + a2) + cNoV * sqrt(cNoL * cNoL * (1.0 - a2) + a2), 1e-4);
+	float f0 = 0.16 * specular_amount * specular_amount;
+	float fresnel = f0 + (1.0 - f0) * pow(1.0 - max(dot(LIGHT, H), 0.0), 5.0);
+	SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * SPECULAR_AMOUNT * (cNoL * a2 / (PI * d * d) * vis * fresnel * (1.0 - through));
+}`;
 
 export const GODOT_FOLIAGE_SHADER = `// Botanica foliage shader (Godot 4)
-// Alpha-tested, double-sided leaves with translucency, baked AO and wind.
+// Alpha-tested, double-sided leaves with two-sided leaf lighting, baked AO and wind.
 shader_type spatial;
-render_mode cull_disabled, depth_draw_opaque, diffuse_burley, specular_schlick_ggx;
+render_mode cull_disabled, depth_draw_opaque, alpha_to_coverage;
 
 uniform sampler2D albedo_texture : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D normal_texture : hint_normal, filter_linear_mipmap_anisotropic, repeat_disable;
@@ -46,7 +69,7 @@ uniform float alpha_cutoff : hint_range(0.0, 1.0) = 0.45;
 uniform float alpha_mip_boost : hint_range(0.0, 1.0) = 0.25;
 uniform float normal_strength : hint_range(0.0, 4.0) = 1.0;
 uniform float vertex_ao : hint_range(0.0, 1.0) = 1.0;
-uniform float specular_amount : hint_range(0.0, 1.0) = 0.35;
+uniform float specular_amount : hint_range(0.0, 1.0) = 0.42;
 uniform vec3 subsurface_color : source_color = vec3(0.66, 0.77, 0.24);
 uniform float translucency : hint_range(0.0, 4.0) = 1.0;
 // Keep the (canopy-blended) vertex normal on back faces instead of flipping it.
@@ -55,7 +78,17 @@ uniform bool keep_back_normals = true;
 uniform float card_puff : hint_range(0.0, 1.0) = 0.45;
 uniform float card_size : hint_range(0.05, 4.0) = 0.55;
 uniform vec2 atlas_grid = vec2(2.0, 2.0);
+// Cards seen edge-on are streaks of stretched texels: they dissolve instead.
+uniform float edge_fade : hint_range(0.0, 1.0) = 1.0;
+// Shadows are looked up this far out along the canopy normal (m), so a card does not shadow
+// itself and its direct neighbours.
+uniform float shadow_lift : hint_range(0.0, 1.0) = 0.15;
+uniform float shadow_floor : hint_range(0.0, 1.0) = ${LEAF_SHADOW_FLOOR};
 ${WIND}
+${FOLIAGE_LIGHT}
+// the card's geometric normal, toward the viewer (NORMAL is canopy-blended)
+varying vec3 face_normal;
+
 void vertex() {
 	if (card_puff > 0.001) {
 		vec2 cell_uv = fract(UV * atlas_grid) - vec2(0.5, 0.55);
@@ -63,10 +96,7 @@ void vertex() {
 		vec3 cam = (inverse(MODEL_MATRIX) * vec4(INV_VIEW_MATRIX[3].xyz, 1.0)).xyz;
 		vec3 V = normalize(cam - (VERTEX - dP));
 		vec3 cardN = normalize(cross(BINORMAL, TANGENT));
-		float grazing = 1.0 - abs(dot(cardN, V));
-		float k = clamp(card_puff * grazing * 0.65, 0.0, 0.75);
-		vec3 dP_rot = (dP + cardN * dot(dP, V) * k) * inversesqrt(1.0 + k * k * grazing);
-		VERTEX += dP_rot - dP;
+		VERTEX += botanica_puff(dP, cardN, V, card_puff) - dP;
 	}
 	VERTEX = botanica_wind(VERTEX, NORMAL, UV2, TIME * wind_speed, NODE_POSITION_WORLD);
 }
@@ -76,18 +106,25 @@ void fragment() {
 	vec3 ao_tint = mix(vec3(1.0), COLOR.rgb, vertex_ao);
 	ALBEDO = a.rgb * albedo_tint.rgb * ao_tint;
 
+	face_normal = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+	if (dot(face_normal, VIEW) < 0.0) {
+		face_normal = -face_normal;
+	}
+
 	// Mip-aware alpha: counteracts foliage thinning out in the distance.
 	vec2 ts = vec2(textureSize(albedo_texture, 0));
 	vec2 dx = dFdx(UV * ts);
 	vec2 dy = dFdy(UV * ts);
 	float lod = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))));
 	ALPHA = a.a * (1.0 + lod * alpha_mip_boost);
+	ALPHA *= mix(1.0, smoothstep(0.0, 0.18, dot(face_normal, VIEW)), edge_fade);
 	ALPHA_SCISSOR_THRESHOLD = alpha_cutoff;
 	ALPHA_ANTIALIASING_EDGE = 0.3;
 
 	if (!FRONT_FACING && keep_back_normals) {
 		NORMAL = -NORMAL; // undo Godot's automatic back-face flip
 	}
+	LIGHT_VERTEX += NORMAL * shadow_lift;
 	NORMAL_MAP = texture(normal_texture, UV).rgb;
 	NORMAL_MAP_DEPTH = normal_strength;
 
@@ -98,8 +135,10 @@ void fragment() {
 	SPECULAR = specular_amount;
 
 	float t = texture(translucency_texture, UV).r * translucency;
-	BACKLIGHT = ${backlightTint} * t;
+	BACKLIGHT = botanica_transmission_tint(subsurface_color) * t;
 }
+
+${foliageLight('botanica_through(face_normal, LIGHT)')}
 `;
 
 export const GODOT_BARK_SHADER = `// Botanica bark shader (Godot 4)
@@ -139,7 +178,7 @@ export const GODOT_IMPOSTOR_SHADER = `// Botanica impostor shader (Godot 4)
 // so the visible quad would be cut by its own shadow along a line through the tree center.
 // Interior darkening comes from the AO baked into the atlas instead.
 shader_type spatial;
-render_mode cull_disabled, depth_draw_opaque, diffuse_burley, specular_schlick_ggx, shadows_disabled;
+render_mode cull_disabled, depth_draw_opaque, alpha_to_coverage, shadows_disabled;
 
 uniform sampler2D albedo_atlas : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D normal_atlas : hint_default_white, filter_linear_mipmap, repeat_disable;
@@ -152,7 +191,9 @@ uniform float roughness : hint_range(0.0, 1.0) = 0.85;
 uniform float specular_amount : hint_range(0.0, 1.0) = 0.3;
 uniform vec3 subsurface_color : source_color = vec3(0.66, 0.77, 0.24);
 uniform float translucency : hint_range(0.0, 4.0) = 1.0;
+uniform float shadow_floor : hint_range(0.0, 1.0) = ${LEAF_SHADOW_FLOOR};
 
+${FOLIAGE_LIGHT}
 varying vec4 imp_a;
 varying vec4 imp_b;
 varying vec4 imp_c;
@@ -248,6 +289,8 @@ void fragment() {
 	ROUGHNESS = roughness;
 	METALLIC = 0.0;
 	SPECULAR = specular_amount;
-	BACKLIGHT = ${backlightTint} * (nrm.a / cov) * translucency;
+	BACKLIGHT = botanica_transmission_tint(subsurface_color) * (nrm.a / cov) * translucency;
 }
+
+${foliageLight('botanica_through_crown(dot(VIEW, LIGHT))')}
 `;

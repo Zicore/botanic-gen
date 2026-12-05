@@ -30,7 +30,11 @@ Built with React, React Flow and Three.js.
 - Continuous tubes with rotation-minimizing frames, UVs with consistent texel density and tangents.
 - Branch collars and crotch occlusion hide junction seams; trunks sink into the ground.
 - Leaf cards with fold, curl and twist variants; frond ribbons with rachis; 3D grass blades.
-- Canopy-normal blending for soft, volumetric foliage shading.
+- Canopy-normal blending for soft, volumetric foliage shading; normals on the underside of a crown
+  turn outward instead of down.
+- Baked sky visibility: the leaf area of all cards goes into a coarse grid, and every vertex stores how
+  much sky it still sees through the foliage above and around it (vertex colour). Outer leaves stay
+  bright, the core and the underside of a crown and boughs under other boughs get darker and greener.
 - Generation runs in a Web Worker (typically 30–60 ms for a full tree).
 
 ### Procedural textures (GPU-baked, seamless)
@@ -39,7 +43,10 @@ Built with React, React Flow and Three.js.
 - **Foliage**: single leaves (ovate, elliptic, lanceolate, obovate, cordate, deltoid; lobes, serration,
   veins), **twig clusters** (many overlapping leaves with inter-leaf shadowing — the card type real-time
   trees are built from), **foliage clumps** for low-poly crowns, needle sprays, palm fronds and grass blades — albedo+alpha, normal, ORM and
-  translucency maps, up to 4 atlas variants.
+  translucency maps, up to 4 atlas variants. Every leaf in a card has its own tilt and a fold along its
+  midrib in the normal map (Leaf material → *Leaf tilt*), so a flat card is lit leaf by leaf. Foliage
+  clumps are leafy sprays: a leader with forking side shoots, older leaves below, lighter young ones at
+  the tips.
 
 ![Materials](public/screenshots/materials.jpg)
 
@@ -101,9 +108,16 @@ The default trees use 980–4,160 triangles at LOD0 and 512 px material maps.
 The leafy trees use two draw calls per mesh LOD. The snag uses one.
 
 ### Viewport
-- Sky and ground fill reveal branches in shadow. Both the viewport and the Godot export use the
-  leaf transmission map to tint sunlight on backlit foliage across mesh and impostor LODs.
+- Leaf lighting (`src/materials/foliageLight.js`, shared by the viewport, the impostor and the Godot
+  shaders): the canopy normal decides how much sun a part of the crown gets, the side of the leaf
+  you look at decides whether that light is reflected or shines through it (transmission map,
+  stronger toward the sun). Leaf cards open a little toward the camera, cards seen edge-on fade
+  out, and a shadow on foliage keeps part of the light.
   [Compare the lighting on the original Black Willow](public/screenshots/black-willow-lighting.jpg).
+
+  ![Swamp White Oak and Street Linden, before and after the leaf lighting rework](public/screenshots/foliage-before-after.jpg)
+- The sky fill is about a third of the sun on a surface facing up, so the shaded side of a crown reads
+  as shade.
 - Mip-aware alpha keeps distant foliage visible.
 - Wind preview (same math as the exported Godot shader) and debug views: albedo, AO, wind weights, wireframe,
   skeleton overlay.
@@ -120,7 +134,8 @@ The leafy trees use two draw calls per mesh LOD. The snag uses one.
     upper hemisphere into an albedo + object-space-normal atlas (hemi-octahedral, 128 px per view by default).
     A camera-facing quad blends the four nearest views, so it holds up from any angle including straight
     down, is lit dynamically through the baked normals and casts shadows. 2 triangles per tree.
-  - `botanica_foliage.gdshader` / `botanica_bark.gdshader`: wind, BACKLIGHT translucency, baked AO, mip-aware alpha
+  - `botanica_foliage.gdshader` / `botanica_bark.gdshader`: wind, two-sided leaf lighting, camera-turned
+    leaf cards, baked AO, mip-aware alpha with alpha to coverage
   - ShaderMaterials and an inherited scene that wires everything up
 - **glTF binary (.glb)** with embedded PBR materials, AO in vertex color.
 - **Texture maps (.zip)**.
@@ -132,6 +147,11 @@ The leafy trees use two draw calls per mesh LOD. The snag uses one.
 | `COLOR.rgb` | baked ambient occlusion × per-leaf/bark tint (multiplied into albedo by Godot's StandardMaterial3D) |
 | `UV2.x` | branch flexibility, 0 (trunk) → 1 (outer twigs) |
 | `UV2.y` | leaf flutter weight, 0 (stem) → 1 (leaf tip) |
+
+An engine that reads the glTF without the Godot shaders still gets the canopy normals, the baked sky
+visibility in `COLOR.rgb`, the per-leaf normal maps and the ORM map (leaves now name it as their
+occlusion texture too). Turning the cards toward the camera, the edge fade and the two-sided lighting
+are shader work: `src/materials/foliageLight.js` holds them as plain GLSL functions.
 
 ## Getting started
 

@@ -515,6 +515,7 @@ export const MATERIAL_TYPES = {
           f('roughness', 'Roughness', 0.55, 0, 1),
           f('normalStrength', 'Normal strength', 1.2, 0, 5, 0.05),
           f('translucency', 'Translucency', 0.65, 0, 1),
+          f('leafTilt', 'Leaf tilt', 1, 0, 2, 0.05, { hint: 'How much every leaf in the texture turns and folds on its own (normal map). 0 = one flat sheet.' }),
           f('alphaCutoff', 'Alpha cutoff', 0.45, 0.05, 0.95),
         ],
       },

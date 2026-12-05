@@ -9,6 +9,7 @@ import { GODOT_FOLIAGE_SHADER, GODOT_BARK_SHADER, GODOT_IMPOSTOR_SHADER } from '
 import { lodDocument, lodRanges, LOD_COUNT, IMPOSTOR_LEVEL } from './lod.js';
 import { bakeImpostor } from '../impostor/impostor.js';
 import { encodePNG } from './png.js';
+import { leafShadowLift } from '../materials/foliageLight.js';
 
 // ---------------------------------------------------------------------------
 // helpers
@@ -95,9 +96,9 @@ function exportMaterial(material, tex, names) {
     metalness: 0,
     vertexColors: true,
   };
-  if (material.kind === 'bark') {
-    params.aoMap = orm;
-  } else {
+  // occlusion (ORM.r): bark crevices, and on leaves the shade the leaves of a card cast on each other
+  params.aoMap = orm;
+  if (material.kind !== 'bark') {
     params.side = THREE.DoubleSide;
     params.alphaTest = material.params.alphaCutoff;
   }
@@ -218,6 +219,12 @@ const gdColor = (hex) => {
 
 const gdVec3 = (v) => `Vector3(${v.map((x) => x.toFixed(4)).join(', ')})`;
 
+// columns and rows of the leaf atlas: the foliage shader finds a card's middle from them
+const atlasGrid = (layout) => {
+  const count = (key) => new Set((layout?.cells ?? []).map((c) => c[key].toFixed(4))).size || 1;
+  return `Vector2(${count('u0')}, ${count('v0')})`;
+};
+
 export async function buildGodotPackage(doc) {
   if (!engine.result) throw new Error('Nothing generated yet.');
   ensureTextures(doc);
@@ -327,6 +334,8 @@ export async function buildGodotPackage(doc) {
         'shader_parameter/subsurface_color': gdColor(P.colorSubsurface),
         'shader_parameter/card_puff': (results[0].groups.find((g) => g.materialId === m.id)?.cardPuff ?? 0.45).toFixed(3),
         'shader_parameter/card_size': (results[0].groups.find((g) => g.materialId === m.id)?.cardSize ?? 0.5).toFixed(3),
+        'shader_parameter/shadow_lift': leafShadowLift(results[0].groups.find((g) => g.materialId === m.id)?.cardSize).toFixed(3),
+        'shader_parameter/atlas_grid': atlasGrid(engine.textures.get(m.id)?.layout),
         'shader_parameter/tree_height': height.toFixed(3),
       });
     }
@@ -412,8 +421,9 @@ ${stats}
   (hemi-octahedral atlas, object-space normals so it is lit like the mesh). It casts shadows but
   does not receive them; \`custom_aabb\` covers the tree because the shader places the vertices.
 - \`materials/*.tres\` — ShaderMaterials (bark, foliage, impostor).
-- \`shaders/\` — \`botanica_foliage.gdshader\` (alpha-tested, double-sided, translucency via
-  BACKLIGHT, mip-aware alpha, wind) and \`botanica_bark.gdshader\`.
+- \`shaders/\` — \`botanica_foliage.gdshader\` (alpha-tested with alpha to coverage,
+  double-sided, two-sided leaf lighting in \`light()\`, leaf cards that turn toward the camera,
+  mip-aware alpha, wind) and \`botanica_bark.gdshader\`.
 - \`textures/\` — albedo (sRGB, alpha), normal (OpenGL/+Y), ORM (AO/Roughness/–),
   translucency. \`.import\` presets mark normal maps and enable mipmaps.
 - \`${base}.botanica.json\` — source project; open it in Botanica to keep editing.

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { createBarkMaterial, createLeafMaterial, barkDepthMaterial, windUniforms, foliageUniforms } from './materials.js';
+import { leafShadowLift } from '../materials/foliageLight.js';
 import { lodRanges, LOD_COUNT, IMPOSTOR_LEVEL } from '../export/lod.js';
 import { createImpostorMesh } from '../impostor/impostor.js';
 
@@ -77,15 +78,21 @@ export class Viewer {
     this.envSky.material.uniforms.mieCoefficient.value = 0.0015;
     this.skyScene = new THREE.Scene();
     this.skyScene.add(this.envSky);
+    // Below the horizon the sky shader paints a bright haze, which lit a crown from below as
+    // strongly as from above. The IBL gets the ground the scene has instead.
+    const envGround = new THREE.Mesh(new THREE.CircleGeometry(1400, 24), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.5, 0.55, 0.3) }));
+    envGround.rotation.x = -Math.PI / 2;
+    envGround.position.y = -1;
+    this.skyScene.add(envGround);
 
     this.sun = new THREE.DirectionalLight(0xfff1dc, 3.2);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(4096, 4096);
     this.sun.shadow.bias = -0.0002;
     this.sun.shadow.normalBias = 0.02;
-    this.sun.shadow.radius = 8;
+    this.sun.shadow.radius = 2.5; // wider blurs turn the shadows of single leaves into noise
     this.scene.add(this.sun, this.sun.target);
-    this.hemi = new THREE.HemisphereLight(0xdce8ff, 0xb7a586, 0.65);
+    this.hemi = new THREE.HemisphereLight(0xe8eefc, 0xb7a586, 0.75);
     this.scene.add(this.hemi);
 
     this.ground = this.makeGround();
@@ -190,11 +197,13 @@ export class Viewer {
     if (this.envRT) this.envRT.dispose();
     this.envRT = rt;
     this.scene.environment = rt.texture;
-    // the physical sky is HDR and very bright: keep its irradiance in proportion to the sun
-    this.scene.environmentIntensity = 0.24;
+    // The physical sky is HDR and very bright: keep its irradiance in proportion to the sun.
+    // Sky and hemisphere fill together give a white surface facing up about a third of what
+    // the sun gives it, as on a clear day, so the shaded side of a crown reads as shade.
+    this.scene.environmentIntensity = 0.11;
     const warm = THREE.MathUtils.clamp(elevationDeg / 40, 0, 1);
     this.sun.color.setRGB(1, 0.78 + 0.18 * warm, 0.6 + 0.3 * warm);
-    this.sun.intensity = 1.0 + 1.8 * THREE.MathUtils.clamp(elevationDeg / 25, 0, 1);
+    this.sun.intensity = 1.0 + 2.4 * THREE.MathUtils.clamp(elevationDeg / 25, 0, 1);
   }
 
   updateSunPosition() {
@@ -209,6 +218,7 @@ export class Viewer {
     cam.near = radius * 0.5;
     cam.far = radius * 6;
     cam.updateProjectionMatrix();
+    foliageUniforms.uShadowDepthScale.value = 1 / (cam.far - cam.near);
   }
 
   resize() {
@@ -228,6 +238,7 @@ export class Viewer {
     const volOn = this.view.leafVolume !== false;
     foliageUniforms.uCenterNormals.value = volOn ? (this.view.centerNormals ?? 1.0) : 0.0;
     foliageUniforms.uCardPuff.value = volOn ? (this.view.leafPuff ?? 1.0) : 0.0;
+    foliageUniforms.uEdgeFade.value = volOn ? 1.0 : 0.0;
     const a = this.view.windDir * DEG;
     windUniforms.uWindDir.value.set(Math.cos(a), Math.sin(a));
     if (prev.sunAzimuth !== this.view.sunAzimuth || prev.sunElevation !== this.view.sunElevation) {
@@ -259,7 +270,7 @@ export class Viewer {
     mat.map = t.maps.albedo;
     mat.normalMap = t.maps.normal;
     mat.roughnessMap = t.maps.orm;
-    if (t.kind === 'bark') mat.aoMap = t.maps.orm;
+    mat.aoMap = t.maps.orm;
     mat.color.set(0xffffff);
     if (t.kind === 'leaf') {
       mat.alphaTest = t.params.alphaCutoff;
@@ -274,7 +285,7 @@ export class Viewer {
     if (!hadMap) mat.needsUpdate = true;
   }
 
-  getMaterial(kind, materialId, noFlip, cardPuff = 0.45) {
+  getMaterial(kind, materialId, noFlip, cardPuff = 0.45, cardSize = 0.5) {
     const key = `${kind}|${materialId}`;
     let mat = this.materials.get(key);
     if (!mat) {
@@ -286,6 +297,7 @@ export class Viewer {
     if (kind === 'leaf') {
       mat.userData.uniforms.uNoFlip.value = noFlip;
       mat.userData.uniforms.uMeshPuff.value = cardPuff;
+      mat.userData.uniforms.uShadowLift.value = leafShadowLift(cardSize);
     }
     return mat;
   }
@@ -316,7 +328,7 @@ export class Viewer {
       if (A.cardOffset) geo.setAttribute('cardOffset', new THREE.BufferAttribute(A.cardOffset, 3));
       geo.setIndex(new THREE.BufferAttribute(g.index, 1));
       geo.computeBoundingSphere();
-      const mat = this.getMaterial(g.kind, g.materialId, g.kind === 'leaf' ? 0.85 : 0, g.cardPuff ?? 0.45);
+      const mat = this.getMaterial(g.kind, g.materialId, g.kind === 'leaf' ? 0.85 : 0, g.cardPuff ?? 0.45, g.cardSize);
       const mesh = new THREE.Mesh(geo, mat);
       mesh.name = g.kind === 'bark' ? 'Bark' : 'Leaves';
       mesh.userData.group = g;
@@ -431,7 +443,7 @@ export class Viewer {
     for (const mesh of this.meshes()) {
       if (mesh.userData.impostor) continue;
       const g = mesh.userData.group;
-      const lit = this.getMaterial(g.kind, g.materialId, g.kind === 'leaf' ? 0.85 : 0, g.cardPuff ?? 0.45);
+      const lit = this.getMaterial(g.kind, g.materialId, g.kind === 'leaf' ? 0.85 : 0, g.cardPuff ?? 0.45, g.cardSize);
       lit.wireframe = mode === 'wireframe';
       if (mode === 'lit' || mode === 'wireframe') {
         mesh.material = lit;
