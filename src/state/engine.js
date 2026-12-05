@@ -152,7 +152,9 @@ export function useEngineSync() {
   const matKey = JSON.stringify(doc.materials.map((m) => [m.id, m.kind, m.params]));
   useEffect(() => {
     const t = setTimeout(() => {
-      const { changed, ms } = bakeAll(useStore.getState().doc.materials);
+      const { doc, webglUnavailable } = useStore.getState();
+      if (webglUnavailable) return;
+      const { changed, ms } = bakeAll(doc.materials);
       if (changed) {
         engine.viewer?.setTextures(engine.textures);
         engine.notify();

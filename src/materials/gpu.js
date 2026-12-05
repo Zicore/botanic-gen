@@ -7,14 +7,15 @@
 // compile time explodes when large noise functions get inlined several times.
 
 import * as THREE from 'three';
+import { tryCreateRenderer } from '../viewer/webgl.js';
 
 let baker = null;
 
-function getBaker() {
-  if (baker) return baker;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 1;
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, preserveDrawingBuffer: false });
+export function initializeBaker() {
+  if (baker) return true;
+  const renderer = tryCreateRenderer({ antialias: false, alpha: true, preserveDrawingBuffer: false });
+  if (!renderer) return false;
+  renderer.setSize(1, 1, false);
   renderer.setPixelRatio(1);
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -22,14 +23,13 @@ function getBaker() {
   quad.frustumCulled = false;
   scene.add(quad);
   baker = { renderer, scene, camera, quad, targets: new Map() };
-  return baker;
+  return true;
 }
 
 function target(size, float) {
-  const b = getBaker();
   const key = `${size}:${float ? 'f' : 'b'}`;
-  if (!b.targets.has(key)) {
-    b.targets.set(key, new THREE.WebGLRenderTarget(size, size, {
+  if (!baker.targets.has(key)) {
+    baker.targets.set(key, new THREE.WebGLRenderTarget(size, size, {
       type: float ? THREE.HalfFloatType : THREE.UnsignedByteType,
       format: THREE.RGBAFormat,
       depthBuffer: false,
@@ -41,7 +41,7 @@ function target(size, float) {
       colorSpace: THREE.NoColorSpace,
     }));
   }
-  return b.targets.get(key);
+  return baker.targets.get(key);
 }
 
 const VERT = /* glsl */ `
@@ -77,17 +77,16 @@ void main() {
   });
 
   const render = (values, size, float) => {
-    const b = getBaker();
     for (const [k, v] of Object.entries(values)) {
       if (!material.uniforms[k]) material.uniforms[k] = { value: v };
       else material.uniforms[k].value = v;
     }
     material.uniforms.uResolution.value.set(size, size);
-    b.quad.material = material;
+    baker.quad.material = material;
     const rt = target(size, float);
-    b.renderer.setRenderTarget(rt);
-    b.renderer.render(b.scene, b.camera);
-    b.renderer.setRenderTarget(null);
+    baker.renderer.setRenderTarget(rt);
+    baker.renderer.render(baker.scene, baker.camera);
+    baker.renderer.setRenderTarget(null);
     return rt;
   };
 
@@ -95,7 +94,7 @@ void main() {
     pixels(values, size) {
       const rt = render(values, size, false);
       const out = new Uint8Array(size * size * 4);
-      getBaker().renderer.readRenderTargetPixels(rt, 0, 0, size, size, out);
+      baker.renderer.readRenderTargetPixels(rt, 0, 0, size, size, out);
       return out;
     },
     data(values, size) {

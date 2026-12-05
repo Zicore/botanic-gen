@@ -60,6 +60,10 @@ input, select, button { font: inherit; color: inherit; }
 .center { position: relative; min-width: 0; min-height: 0; background: #000; flex: 1; }
 .viewport { position: absolute; inset: 0; }
 .viewport canvas { display: block; outline: none; }
+.webgl-message { display: grid; place-items: center; min-height: 100%; padding: 24px; }
+.webgl-message > div { max-width: 44ch; }
+.webgl-message h1 { font-size: 1.5rem; font-weight: 600; }
+.webgl-message p { margin: 12px 0 18px; line-height: 1.6; color: var(--muted); }
 
 .edge-toggle {
   position: absolute; bottom: 52px; z-index: 6; display: inline-flex; align-items: center; gap: 6px;

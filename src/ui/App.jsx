@@ -81,6 +81,22 @@ function useIsMobile(breakpoint = 960) {
 }
 
 export default function App() {
+  const unavailable = useStore((s) => s.webglUnavailable);
+  if (unavailable) {
+    return (
+      <main className="webgl-message">
+        <div role="alert">
+          <h1>Botanica needs WebGL 2</h1>
+          <p>Your browser couldn’t start the graphics renderer. If you’re using Remote Desktop, open Botanica in a local browser session. You can also check your browser’s hardware acceleration setting.</p>
+          <button className="tb-btn" onClick={() => window.location.reload()}>Reload Botanica</button>
+        </div>
+      </main>
+    );
+  }
+  return <Workspace />;
+}
+
+function Workspace() {
   useEngineSync();
   useShortcuts();
   const isMobile = useIsMobile(960);

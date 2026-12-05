@@ -66,6 +66,7 @@ export const useStore = create((set, get) => {
     mobilePanel: null, // null | 'graph' | 'materials' | 'inspector'
     leftOpen: true,
     rightOpen: true,
+    webglUnavailable: false,
     view: {
       mode: 'lit', // lit | albedo | ao | wind | wireframe
       wind: 0.35,
