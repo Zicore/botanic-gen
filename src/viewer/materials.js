@@ -3,7 +3,7 @@
 // The wind math mirrors the exported Godot shaders.
 
 import * as THREE from 'three';
-import { FOLIAGE_LIGHT, CALDERA_LEAF_LIGHT, CALDERA_BARK_LIGHT, CALDERA_LEAF_ROUGHNESS, leafShadowLift } from '../materials/foliageLight.js';
+import { FOLIAGE_LIGHT, CALDERA_LEAF_LIGHT, CALDERA_BARK_LIGHT, CALDERA_LEAF_ROUGHNESS } from '../materials/foliageLight.js';
 
 export const windUniforms = {
   uTime: { value: 0 },
@@ -17,6 +17,7 @@ export const foliageUniforms = {
   uCardPuff: { value: 1.0 },
   uEdgeFade: { value: 1.0 },
   uSunDir: { value: new THREE.Vector3(0, 1, 0) }, // toward the sun, world space
+  uShadowLift: { value: 0.5 }, // crownShadowLift of the tree shown
 };
 
 // The leaf materials rewrite lines of three's shader chunks. A three upgrade that rewords such a
@@ -122,8 +123,14 @@ vec3 botanicaWind(vec3 p, vec3 n, vec2 w) {
   vec3 dir = normalize(vec3(uWindDir.x, 0.0, uWindDir.y));
   float t = uTime;
   float h = max(p.y, 0.0) / max(uTreeHeight, 0.01);
-  float gust = 0.65 + 0.35 * sin(t * 0.31) * sin(t * 0.17 + 1.3);
-  float phase = dot(p, vec3(0.071, 0.043, 0.067)) * 6.2831;
+  // (the copies of the forest view move each in its own phase, by where they stand: the Godot
+  // shader's instance origin)
+  vec3 origin = vec3(0.0);
+  #ifdef USE_INSTANCING
+    origin = instanceMatrix[3].xyz;
+  #endif
+  float gust = 0.65 + 0.35 * sin(t * 0.31 + origin.x * 0.05) * sin(t * 0.17 + 1.3 + origin.z * 0.05);
+  float phase = dot(p + origin, vec3(0.071, 0.043, 0.067)) * 6.2831;
   // trunk: smooth bend proportional to height²
   float sway = (0.75 + 0.25 * sin(t * 0.9 + phase * 0.1)) * gust;
   vec3 off = dir * (h * h) * sway * uWindStrength * uTreeHeight * 0.025;
@@ -151,9 +158,13 @@ ${FOLIAGE_LIGHT}
 vec3 botanicaPuff(vec3 p, vec3 dP, vec3 cardN, float puff) {
   if (puff <= 0.001 || dot(dP, dP) < 1e-8) return p;
   bool ortho = projectionMatrix[3][3] == 1.0;
-  vec3 camPos = (inverse(modelViewMatrix) * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+  mat4 toView = modelViewMatrix;
+  #ifdef USE_INSTANCING
+    toView = toView * instanceMatrix;
+  #endif
+  vec3 camPos = (inverse(toView) * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
   vec3 viewDir = ortho
-    ? normalize(vec3(modelViewMatrix[0][2], modelViewMatrix[1][2], modelViewMatrix[2][2]))
+    ? normalize(vec3(toView[0][2], toView[1][2], toView[2][2]))
     : normalize(camPos - (p - dP));
   vec3 n0 = dot(cardN, cardN) > 0.01 ? normalize(cardN) : vec3(0.0, 1.0, 0.0);
   return p + (botanica_puff(dP, n0, viewDir, puff) - dP);
@@ -167,21 +178,33 @@ function patchWind(shader) {
     .replace('#include <begin_vertex>', `#include <begin_vertex>\ntransformed = botanicaWind(transformed, objectNormal, wind);`);
 }
 
-// A leaf card stands for a shell of foliage about a third of a card thick (leafShadowLift). Its
-// shadow is looked up that far toward the sun, as Caldera does it: a card then does not shadow
-// itself or its direct neighbours, on its lit side as on the side the sun shines through, while
-// other boughs still shade it. The lookup starts from the card as it lies in the shadow map:
-// flat, not turned toward the camera.
+// A leaf's shadow is looked up some way toward the sun (crownShadowLift), as Caldera does it:
+// the sun reaches into the outer shell of a crown, on its lit side as on the side it shines
+// through, while boughs further off still shade it. The lookup starts from the card as it lies
+// in the shadow map: flat, not turned toward the camera.
 const leafShadowCoords = rewrite(
   THREE.ShaderChunk.shadowmap_vertex,
   'worldPosition + vec4( shadowWorldNormal * directionalLightShadows[ i ].shadowNormalBias, 0 )',
-  '( modelMatrix * vec4( botanicaFlat, 1.0 ) ) + vec4( uSunDir * uShadowLift, 0.0 )',
+  'botanicaWorld( botanicaFlat ) + vec4( uSunDir * uShadowLift, 0.0 )',
   'the shadow lookup of the leaves',
 );
+const LEAF_SHADOW_PARS = /* glsl */ `
+uniform float uShadowLift;
+uniform vec3 uSunDir;
+vec3 botanicaFlat;
+vec4 botanicaWorld(vec3 p) {
+  vec4 w = vec4(p, 1.0);
+  #ifdef USE_INSTANCING
+    w = instanceMatrix * w;
+  #endif
+  return modelMatrix * w;
+}
+`;
+
 function patchLeafVertex(shader, extra) {
   Object.assign(shader.uniforms, windUniforms, foliageUniforms, extra);
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', `#include <common>\nuniform float uShadowLift;\nuniform vec3 uSunDir;\nvec3 botanicaFlat;\n${WIND_GLSL}\n${FOLIAGE_PUFF_GLSL}`)
+    .replace('#include <common>', `#include <common>\n${LEAF_SHADOW_PARS}\n${WIND_GLSL}\n${FOLIAGE_PUFF_GLSL}`)
     .replace('#include <shadowmap_vertex>', leafShadowCoords)
     .replace(
       '#include <beginnormal_vertex>',
@@ -216,7 +239,7 @@ export function createBarkMaterial(maps, name = 'Bark') {
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n${PLANT_OCCLUSION}`);
     plantLight(shader, CALDERA_BARK_LIGHT);
   };
-  mat.customProgramCacheKey = () => 'botanica-bark-v2';
+  mat.customProgramCacheKey = () => 'botanica-bark-v3';
   return mat;
 }
 
@@ -243,7 +266,6 @@ export function createLeafMaterial(maps, params, name = 'Leaves', { noFlip = 0.8
     uSubsurface: { value: translucentColor(params?.colorSubsurface ?? '#a8c43c') },
     uNoFlip: { value: noFlip },
     uMeshPuff: { value: cardPuff },
-    uShadowLift: { value: leafShadowLift() },
     uEdgeFade: foliageUniforms.uEdgeFade,
   };
   mat.userData.uniforms = extra;
@@ -301,7 +323,7 @@ export function createLeafMaterial(maps, params, name = 'Leaves', { noFlip = 0.8
         material.roughness = max(material.roughness, ${CALDERA_LEAF_ROUGHNESS.toFixed(2)});`);
     plantLight(shader, CALDERA_LEAF_LIGHT, 'botanicaFace');
   };
-  mat.customProgramCacheKey = () => 'botanica-leaf-v11';
+  mat.customProgramCacheKey = () => 'botanica-leaf-v13';
 
   const depth = new THREE.MeshDepthMaterial({
     depthPacking: THREE.RGBADepthPacking,
@@ -316,7 +338,7 @@ export function createLeafMaterial(maps, params, name = 'Leaves', { noFlip = 0.8
       .replace('#include <common>', `#include <common>\n${WIND_GLSL}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\ntransformed = botanicaWind(transformed, normal, wind);`);
   };
-  depth.customProgramCacheKey = () => 'botanica-leaf-depth-v5';
+  depth.customProgramCacheKey = () => 'botanica-leaf-depth-v6';
   mat.userData.depthMaterial = depth;
   return mat;
 }

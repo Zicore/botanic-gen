@@ -15,8 +15,7 @@
 import * as THREE from 'three';
 import { dataTexture } from '../materials/gpu.js';
 import { plantLight, transmissionTint, translucentColor } from '../viewer/materials.js';
-import { CALDERA_LEAF_LIGHT } from '../materials/foliageLight.js';
-import { FOLIAGE_LIGHT } from '../materials/foliageLight.js';
+import { CALDERA_LEAF_LIGHT, FOLIAGE_LIGHT } from '../materials/foliageLight.js';
 
 export const IMPOSTOR_DEFAULTS = { frames: 8, frameSize: 128 };
 

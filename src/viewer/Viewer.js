@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { createBarkMaterial, createLeafMaterial, barkDepthMaterial, translucentColor, windUniforms, foliageUniforms } from './materials.js';
-import { leafShadowLift } from '../materials/foliageLight.js';
+import { crownShadowLift } from '../materials/foliageLight.js';
 import { lodRanges, LOD_COUNT, IMPOSTOR_LEVEL } from '../export/lod.js';
 import { createImpostorMesh } from '../impostor/impostor.js';
 
@@ -19,7 +19,11 @@ varying vec2 vWind;
 varying vec2 vUv;
 void main() {
   vColor = color; vWind = wind; vUv = uv;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vec4 p = vec4(position, 1.0);
+  #ifdef USE_INSTANCING
+    p = instanceMatrix * p;
+  #endif
+  gl_Position = projectionMatrix * modelViewMatrix * p;
 }`;
 const DEBUG_FRAG = /* glsl */ `
 uniform int uMode;
@@ -108,7 +112,10 @@ export class Viewer {
     this.lodResults = [];
     this.activeLod = 0;
     this.lodDistance = null;
+    /** @type {{ count: number, radius: number } | null} */
+    this.forest = null; // the forest view's copies: how many trees stand, and how far out
     this.onLod = null;
+    this.onForest = null; // (trees): the forest view was built with so many trees, 0 when it is off
     this.skeleton = null;
 
     /** @type {THREE.MeshDepthMaterial | null} */
@@ -210,7 +217,7 @@ export class Viewer {
   updateSunPosition() {
     const b = this.bounds;
     const center = b ? new THREE.Vector3().fromArray(b.center) : new THREE.Vector3(0, 5, 0);
-    const radius = b ? b.radius : 12;
+    const radius = Math.max(b ? b.radius : 12, this.forest?.radius ?? 0);
     this.sun.position.copy(center).addScaledVector(this.sunDir, radius * 3);
     this.sun.target.position.copy(center);
     const cam = this.sun.shadow.camera;
@@ -237,7 +244,7 @@ export class Viewer {
     windUniforms.uWindStrength.value = this.view.wind;
     const volOn = this.view.leafVolume !== false;
     foliageUniforms.uCenterNormals.value = volOn ? (this.view.centerNormals ?? 1.0) : 0.0;
-    foliageUniforms.uCardPuff.value = volOn ? (this.view.leafPuff ?? 1.0) : 0.0;
+    foliageUniforms.uCardPuff.value = volOn ? (this.view.leafPuff ?? 0) : 0.0;
     // (cards seen edge-on fade out only where they are turned to the camera: neither is in Caldera)
     foliageUniforms.uEdgeFade.value = foliageUniforms.uCardPuff.value > 0 ? 1.0 : 0.0;
     const a = this.view.windDir * DEG;
@@ -250,6 +257,10 @@ export class Viewer {
     this.controls.autoRotate = !!this.view.autoRotate;
     this.controls.autoRotateSpeed = 0.6;
     if (this.skeleton) this.skeleton.visible = this.view.skeleton;
+    if (!!prev.forest !== !!this.view.forest) {
+      this.refreshForest();
+      this.frame();
+    }
     if (prev.mode !== this.view.mode) this.applyMode();
   }
 
@@ -286,7 +297,7 @@ export class Viewer {
     if (!hadMap) mat.needsUpdate = true;
   }
 
-  getMaterial(kind, materialId, noFlip, cardPuff = 0.45, cardSize = 0.5) {
+  getMaterial(kind, materialId, noFlip, cardPuff = 0.45) {
     const key = `${kind}|${materialId}`;
     let mat = this.materials.get(key);
     if (!mat) {
@@ -298,7 +309,6 @@ export class Viewer {
     if (kind === 'leaf') {
       mat.userData.uniforms.uNoFlip.value = noFlip;
       mat.userData.uniforms.uMeshPuff.value = cardPuff;
-      mat.userData.uniforms.uShadowLift.value = leafShadowLift(cardSize);
     }
     return mat;
   }
@@ -312,6 +322,7 @@ export class Viewer {
   fillGroup(group, result) {
     for (const child of [...group.children]) {
       if (child instanceof THREE.Mesh) child.geometry.dispose();
+      if (child instanceof THREE.InstancedMesh) child.dispose();
       group.remove(child);
     }
     for (const g of result?.groups || []) {
@@ -329,7 +340,7 @@ export class Viewer {
       if (A.cardOffset) geo.setAttribute('cardOffset', new THREE.BufferAttribute(A.cardOffset, 3));
       geo.setIndex(new THREE.BufferAttribute(g.index, 1));
       geo.computeBoundingSphere();
-      const mat = this.getMaterial(g.kind, g.materialId, g.kind === 'leaf' ? 0.85 : 0, g.cardPuff ?? 0.45, g.cardSize);
+      const mat = this.getMaterial(g.kind, g.materialId, g.kind === 'leaf' ? 0.85 : 0, g.cardPuff ?? 0.45);
       const mesh = new THREE.Mesh(geo, mat);
       mesh.name = g.kind === 'bark' ? 'Bark' : 'Leaves';
       mesh.userData.group = g;
@@ -340,10 +351,70 @@ export class Viewer {
     }
   }
 
+  /**
+   * The forest view: the tree shown stands in a small wood of copies of itself (turned, of
+   * different sizes, same materials and light), to tell what a tree looks like alone from what
+   * many of them look like together. The copies show the mesh level the tree shows.
+   */
+  refreshForest() {
+    for (const group of this.lodGroups) {
+      for (const child of [...group.children]) {
+        if (!(child instanceof THREE.InstancedMesh)) continue;
+        child.dispose();
+        group.remove(child);
+      }
+    }
+    this.forest = null;
+    if (!this.view.forest || !this.bounds || !this.result) {
+      this.updateSunPosition();
+      this.onForest?.(0);
+      return;
+    }
+    // a jittered grid, as a wood is planted: the crowns touch and overlap; fewer copies of a heavy tree
+    const crown = this.result.canopy?.radii;
+    const reach = crown ? (crown[0] + crown[2]) / 2 : this.bounds.radius * 0.5;
+    const spacing = Math.max(1, reach);
+    const want = THREE.MathUtils.clamp(1.5e6 / Math.max(1, this.result.stats?.triangles ?? 3000), 24, 120);
+    const rings = Math.floor((Math.sqrt(want + 1) - 1) / 2);
+    let seed = 20261205;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const matrices = [];
+    const p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    for (let gz = -rings; gz <= rings; gz++) {
+      for (let gx = -rings; gx <= rings; gx++) {
+        const jx = rnd() - 0.5, jz = rnd() - 0.5, yaw = rnd() * Math.PI * 2, size = 0.8 + 0.35 * rnd(), gap = rnd();
+        if ((gx === 0 && gz === 0) || gap < 0.12) continue;
+        p.set((gx + jx * 0.8) * spacing, 0, (gz + jz * 0.8) * spacing);
+        matrices.push(new THREE.Matrix4().compose(p, q.setFromAxisAngle(up, yaw), s.setScalar(size)));
+      }
+    }
+    this.forest = { count: matrices.length + 1, radius: (rings + 0.6) * spacing + this.bounds.radius };
+    for (let level = 0; level < LOD_COUNT; level++) {
+      const group = this.lodGroups[level];
+      for (const mesh of [...group.children]) {
+        if (!(mesh instanceof THREE.Mesh) || mesh instanceof THREE.InstancedMesh) continue;
+        const copies = new THREE.InstancedMesh(mesh.geometry, mesh.material, matrices.length);
+        matrices.forEach((m, i) => copies.setMatrixAt(i, m));
+        copies.name = `${mesh.name} (forest)`;
+        copies.userData.group = mesh.userData.group;
+        copies.userData.forest = true;
+        copies.castShadow = true;
+        copies.receiveShadow = true;
+        copies.customDepthMaterial = mesh.customDepthMaterial;
+        copies.frustumCulled = false; // the copies lie all round: the geometry's own bounds do not hold them
+        group.add(copies);
+      }
+    }
+    this.updateSunPosition();
+    this.applyMode();
+    this.onForest?.(this.forest.count);
+  }
+
   /** Lower LOD result for the preview (level >= 1); null clears it. */
   setLodResult(level, result) {
     this.lodResults[level] = result;
     this.fillGroup(this.lodGroups[level], result);
+    if (this.view.forest) this.refreshForest();
     this.applyMode();
   }
 
@@ -375,6 +446,7 @@ export class Viewer {
       level = r.findIndex((x) => dist < x.end);
       if (level === IMPOSTOR_LEVEL && !this.impostor) level = LOD_COUNT - 1;
     }
+    if (this.view.forest && level === IMPOSTOR_LEVEL) level = LOD_COUNT - 1; // the copies are meshes
     const ready = level === IMPOSTOR_LEVEL ? !!this.impostor : level === 0 || !!this.lodResults[level];
     if (!ready) level = 0; // still generating
     this.lodGroups.forEach((g, l) => (g.visible = l === level));
@@ -412,7 +484,10 @@ export class Viewer {
       const radius = Math.max(0.5, min.distanceTo(max) / 2);
       this.bounds = { center: center.toArray(), radius, min, max };
       windUniforms.uTreeHeight.value = Math.max(0.5, max.y);
-      this.updateSunPosition();
+      const crown = result.canopy?.radii;
+      foliageUniforms.uShadowLift.value = crownShadowLift(crown ? (crown[0] + crown[2]) / 2 : radius * 0.5);
+      if (this.view.forest) this.refreshForest();
+      else this.updateSunPosition();
       // Direct shadows already cover the crown. Anchor contact shading at the stem base.
       const contactDiameter = radius * 0.45;
       this.blob.scale.set(contactDiameter, contactDiameter, 1);
@@ -423,10 +498,12 @@ export class Viewer {
 
   frame() {
     if (!this.bounds) return;
-    const { center, radius } = this.bounds;
+    const { center } = this.bounds;
     const c = new THREE.Vector3().fromArray(center);
+    // (the forest view: from above, over the whole wood, as a city builder looks at one)
+    const radius = this.forest ? (this.forest.radius * 0.8) / Math.min(1, this.camera.aspect) : this.bounds.radius;
     const dist = radius / Math.sin((this.camera.fov * DEG) / 2) * 1.05;
-    const dir = new THREE.Vector3(-0.55, 0.22, 1).normalize();
+    const dir = (this.forest ? new THREE.Vector3(-0.55, 0.55, 1) : new THREE.Vector3(-0.55, 0.22, 1)).normalize();
     this.camera.position.copy(c).addScaledVector(dir, dist);
     this.camera.near = Math.max(0.01, dist / 500);
     this.camera.far = Math.max(2000, dist * 20);
@@ -444,7 +521,7 @@ export class Viewer {
     for (const mesh of this.meshes()) {
       if (mesh.userData.impostor) continue;
       const g = mesh.userData.group;
-      const lit = this.getMaterial(g.kind, g.materialId, g.kind === 'leaf' ? 0.85 : 0, g.cardPuff ?? 0.45, g.cardSize);
+      const lit = this.getMaterial(g.kind, g.materialId, g.kind === 'leaf' ? 0.85 : 0, g.cardPuff ?? 0.45);
       lit.wireframe = mode === 'wireframe';
       if (mode === 'lit' || mode === 'wireframe') {
         mesh.material = lit;

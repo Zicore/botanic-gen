@@ -80,10 +80,12 @@ export const useStore = create((set, get) => {
       centerNormals: 1.0,
       leafPuff: 0, // cards turned to the camera: off, as Caldera draws them
       lod: 0, // 0 | 1 | 2 | 'auto' (by camera distance, same ranges as the Godot export)
+      forest: false, // the tree in a small wood of copies of itself
     },
     result: null,
     lodStats: [], // stats of the generated LOD1/2 previews, by level
     activeLod: 0,
+    forestTrees: 0, // trees standing in the viewport's forest view (0: off)
     lodDistance: null,
     generating: false,
     bakeMs: 0,

@@ -18,6 +18,7 @@ export function Viewport() {
     engine.viewer = viewer;
     viewer.setView(useStore.getState().view);
     viewer.onLod = (level, dist) => useStore.getState().setActiveLod(level, dist);
+    viewer.onForest = (trees) => useStore.setState({ forestTrees: trees });
     if (engine.textures.size) viewer.setTextures(engine.textures);
     if (engine.result) viewer.setResult(engine.result, { reframe: true });
     window.__botanica = { engine, viewer, store: useStore };

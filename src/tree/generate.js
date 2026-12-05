@@ -842,7 +842,10 @@ function buildLeafTemplates(P, aspect, quality, rng) {
         for (const side of [-1, 1]) {
           // (more of the bough's leaves lie above its twig than below)
           const off = h * (side * 0.5 + 0.18);
-          verts.push({ x: 0, y: end.p.y + end.n.y * off, z: end.p.z + end.n.z * off, lx: side * 0.5 * aspect, ly: e, cross: true, tan: new Vector3(0, end.n.y, end.n.z) });
+          // (it shows the middle strip of the bough's picture, as wide as the plane is high: the
+          // leaves keep their proportions)
+          const lx = side * 0.5 * aspect * Math.min(1, h / width);
+          verts.push({ x: 0, y: end.p.y + end.n.y * off, z: end.p.z + end.n.z * off, lx, ly: e, cross: true, tan: new Vector3(0, end.n.y, end.n.z) });
         }
       }
       idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
@@ -970,7 +973,7 @@ function meshLeaves(node, parentSpines, b, mat, ctx) {
         wp.copy(pos).addScaledVector(X, v.x * size).addScaledVector(Dv, v.y * size).addScaledVector(Nv, v.z * size);
         const tn = tpl.nrm[vi], tt = tpl.tan[vi];
         wn.set(0, 0, 0).addScaledVector(X, tn.x).addScaledVector(Dv, tn.y).addScaledVector(Nv, tn.z).normalize();
-        rawWn.copy(Nv);
+        rawWn.copy(v.cross ? X : Nv); // the flat normal of the plane the vertex lies in
         cardOff.subVectors(wp, cardCenter);
         wt.set(0, 0, 0).addScaledVector(X, tt.x).addScaledVector(Dv, tt.y).addScaledVector(Nv, tt.z);
         if (nb > 0) {
@@ -1325,7 +1328,9 @@ function finalize(builders, G) {
       // occlusion: the less sky a point sees through the foliage, the darker
       const sky = skyAt(px, py, pz);
       let occ = 1 - sky;
-      if (b.kind === 'bark') occ = occ * 0.85 + (1 - smoothstep(groundY, groundY + 0.6, py)) * 0.25;
+      // (Wood stands upright: half of the light round it comes from the ground and the horizon,
+      // which a crown overhead does not hide. The engine darkens all of it by this value.)
+      if (b.kind === 'bark') occ = occ * 0.55 + (1 - smoothstep(groundY, groundY + 0.6, py)) * 0.25;
       // (The engine takes this as the occlusion of the sky's and the scattered light, not of the
       // sun's: at full strength the inside and the underside of a crown are dark against its
       // sunlit shell, which is what makes it read as a crown from afar.)

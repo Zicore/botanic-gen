@@ -121,7 +121,9 @@ The leafy trees use two draw calls per mesh LOD. The snag uses one.
 - The viewport lights leaves and bark as Caldera does, the engine the trees are made for
   (`src/materials/foliageLight.js` has its numbers): the sun wraps a little round the crown, a leaf
   seen from its shaded side shows the sun through it, a shadow on foliage keeps a share of the light,
-  and the baked vertex colour darkens the sky's and the scattered light only, not the sun's. Leaf
+  and the baked vertex colour darkens the sky's and the scattered light only, not the sun's. A leaf's
+  shadow is looked up a little toward the sun, by the size of the crown, so the sun reaches into the
+  crown's outer shell and its rim glows against the light. Leaf
   cards are drawn as they are; *Card puff* (off by default) turns them toward the camera and fades
   the ones seen edge-on, which the Godot shader can do too.
   [Compare the lighting on the original Black Willow](public/screenshots/black-willow-lighting.jpg).
@@ -129,6 +131,9 @@ The leafy trees use two draw calls per mesh LOD. The snag uses one.
   ![Forest Oak: thin leaf sprays on flat cards before, bough cards now](public/screenshots/foliage-before-after.jpg)
 - The sky fill is about a third of the sun on a surface facing up, so the shaded side of a crown reads
   as shade.
+- **Forest view** (the trees button): the tree stands in a small wood of copies of itself, turned and of
+  different sizes, seen from above. It tells apart what a single tree looks like from what many of them
+  look like together; it works with the LOD preview and the debug views.
 - Mip-aware alpha keeps distant foliage visible.
 - Wind preview (same math as the exported Godot shader) and debug views: albedo, AO, wind weights, wireframe,
   skeleton overlay.

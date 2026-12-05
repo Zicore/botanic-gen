@@ -72,7 +72,14 @@ export const CALDERA_LEAF_ROUGHNESS = 0.7;
 // this share of the light, so the shade inside a crown is soft instead of black.
 export const LEAF_SHADOW_FLOOR = 0.22;
 
-// A leaf card stands for a shell of foliage about a third of a card thick. Looking up its shadow
-// that far out along the canopy normal (in meters) keeps a card from shadowing itself and its
-// direct neighbours, which lie at grazing angles to the sun, while other boughs still shade it.
+// The Godot shader: a leaf card stands for a shell of foliage about a third of a card thick.
+// Looking up its shadow that far out along the canopy normal (in meters) keeps a card from
+// shadowing itself and its direct neighbours, while other boughs still shade it.
 export const leafShadowLift = (cardSize = 0.5) => Math.min(0.45, Math.max(0.05, cardSize * 0.3));
+
+// The viewport: how far the sun reaches into a crown between its leaves (m), by the crown's
+// radius. Cards are closed boughs in the shadow map, so a leaf's shadow is looked up this far
+// toward the sun: the outer shell of the crown stays in the sun, on its lit side and, seen
+// against the light, where the sun shines through its rim. Caldera has the same lookup
+// (shadowLift), 2.5 m from afar but only three texels of its shadow cascade near the camera.
+export const crownShadowLift = (crownRadius = 4) => Math.min(1.2, Math.max(0.1, crownRadius * 0.15));

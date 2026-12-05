@@ -9,7 +9,7 @@ import { CATACLYSM_PRESETS } from './cataclysmPresets.js';
 function oak() {
   const bark = makeMaterial('bark', 'Oak Bark', {
     style: 'furrowed', seed: 4, scale: 20, stretch: 6, depth: 0.85, crackWidth: 0.4, warp: 0.6, detail: 0.9, moss: 0.14,
-    colorTop: '#5f584a', colorCrack: '#1a140f', colorVar: '#7a7569', colorMoss: '#4d5e2a', tileSize: 0.85, tileAspect: 1.6,
+    colorTop: '#847a67', colorCrack: '#271f19', colorVar: '#a8a191', colorMoss: '#4d5e2a', tileSize: 0.85, tileAspect: 1.6,
     normalStrength: 2.2,
   });
   const leaf = makeMaterial('leaf', 'Oak Twig', {
@@ -179,7 +179,7 @@ function spruce() {
 function willow() {
   const bark = makeMaterial('bark', 'Willow Bark', {
     style: 'furrowed', seed: 14, scale: 16, stretch: 5.5, depth: 0.8, crackWidth: 0.38, warp: 0.65, detail: 0.75, moss: 0.18,
-    colorTop: '#5a5346', colorCrack: '#211c16', colorVar: '#706858', colorMoss: '#4a6128', tileSize: 0.8, tileAspect: 1.5,
+    colorTop: '#7d7362', colorCrack: '#312a22', colorVar: '#9a907a', colorMoss: '#4a6128', tileSize: 0.8, tileAspect: 1.5,
   });
   const shootBark = makeMaterial('bark', 'Willow Shoot', {
     style: 'smooth', seed: 18, scale: 5, stretch: 3, depth: 0.2, crackWidth: 0.2, detail: 0.3, rings: 0.15, moss: 0,
@@ -516,7 +516,7 @@ function cityPoplar() {
 function cityOak() {
   const bark = lowBark('Oak Bark', {
     style: 'furrowed', seed: 4, scale: 16, stretch: 6, depth: 0.85, crackWidth: 0.4, warp: 0.6, detail: 0.7, moss: 0.12,
-    colorTop: '#5b5346', colorCrack: '#18120d', colorVar: '#766f63', colorMoss: '#4a5c28', tileSize: 0.85, tileAspect: 1.6, normalStrength: 2,
+    colorTop: '#776c5c', colorCrack: '#221a14', colorVar: '#999081', colorMoss: '#4a5c28', tileSize: 0.85, tileAspect: 1.6, normalStrength: 2,
   });
   const leaf = lowClump('Oak Foliage', {
     shape: 'obovate', width: 0.58, tip: 0.2, lobes: 5, lobeDepth: 0.45, serration: 0, petiole: 0.06, veins: 6, veinAngle: 48,
@@ -850,7 +850,7 @@ function cityShrub() {
 function forestOak() {
   const bark = lowBark('Oak Bark', {
     style: 'furrowed', seed: 4, scale: 16, stretch: 6, depth: 0.85, crackWidth: 0.4, warp: 0.6, detail: 0.7, moss: 0.12,
-    colorTop: '#5b5346', colorCrack: '#18120d', colorVar: '#766f63', colorMoss: '#4a5c28', tileSize: 0.85, tileAspect: 1.6, normalStrength: 2,
+    colorTop: '#776c5c', colorCrack: '#221a14', colorVar: '#999081', colorMoss: '#4a5c28', tileSize: 0.85, tileAspect: 1.6, normalStrength: 2,
   });
   const leaf = lowClump('Oak Foliage', {
     shape: 'obovate', width: 0.58, tip: 0.2, lobes: 5, lobeDepth: 0.45, serration: 0, petiole: 0.06, veins: 6, veinAngle: 48,

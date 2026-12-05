@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Sun, Wind, Bone, Maximize, Camera, RotateCw, Mountain, Sparkles } from 'lucide-react';
+import { Sun, Wind, Bone, Maximize, Camera, RotateCw, Mountain, Sparkles, Trees } from 'lucide-react';
 import { useStore } from '../state/store.js';
 import { engine } from '../state/engine.js';
 import { NumberField, Toggle } from './controls/NumberField.jsx';
@@ -28,6 +28,7 @@ export function ViewportOverlay() {
   const lodStats = useStore((s) => s.lodStats);
   const activeLod = useStore((s) => s.activeLod);
   const lodDistance = useStore((s) => s.lodDistance);
+  const forestTrees = useStore((s) => s.forestTrees);
   const { setView } = useStore.getState();
   const [envOpen, setEnvOpen] = useState(false);
   const envRef = useRef(null);
@@ -135,6 +136,13 @@ export function ViewportOverlay() {
         >
           <Sparkles size={16} />
         </button>
+        <button
+          className={`icon-btn glass ${view.forest ? 'active' : ''}`}
+          title="Forest view: this tree in a small wood of copies of itself, to judge it among many"
+          onClick={() => setView({ forest: !view.forest })}
+        >
+          <Trees size={16} />
+        </button>
         <button className={`icon-btn glass ${view.wind > 0 ? 'active' : ''}`} title="Toggle wind" onClick={() => setView({ wind: view.wind > 0 ? 0 : 0.35 })}>
           <Wind size={16} />
         </button>
@@ -147,7 +155,7 @@ export function ViewportOverlay() {
         <button className={`icon-btn glass vp-desktop-only ${view.autoRotate ? 'active' : ''}`} title="Turntable" onClick={() => setView({ autoRotate: !view.autoRotate })}>
           <RotateCw size={16} />
         </button>
-        <button className="icon-btn glass" title="Frame tree (F)" onClick={() => engine.viewer?.frame()}>
+        <button className="icon-btn glass" title={view.forest ? 'Frame forest (F)' : 'Frame tree (F)'} onClick={() => engine.viewer?.frame()}>
           <Maximize size={16} />
         </button>
         <button
@@ -174,6 +182,7 @@ export function ViewportOverlay() {
               <span><b>LOD{activeLod}</b>{activeLod === 3 ? ' billboard' : ''}{lodDistance != null ? ` · ${lodDistance.toFixed(0)} m` : ''}</span>
             )}
             <span><b>{fmt(s.triangles)}</b> tris</span>
+            {forestTrees > 0 && <span>× <b>{forestTrees}</b> trees</span>}
             <span className="vp-stat-extra"><b>{fmt(s.vertices)}</b> verts</span>
             <span className="vp-stat-extra"><b>{s.drawCalls}</b> draws</span>
             <span><b>{fmt(s.leaves || 0)}</b> leaves</span>
