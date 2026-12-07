@@ -78,11 +78,14 @@ function tulipPoplar() {
       radiusRatio: 0.48, angle: 46, upAttraction: 0.38, gravity: 0.12, gnarl: 0.25 }, [
       // (a tall crown of ascending limbs whose forks spread their leaves wide and flat: a big card
       // along each fork's outer part and side shoots off it)
-      forks('Crown forks', { count: 7, angle: 52, upAttraction: 0.22, gravity: 0.16 }, [
-        bough(leaf, 'Fork foliage', 2.7, { start: 0.28, end: 0.3 }),
-        sprays(leaf, 'Outer leaves', 5, 2.0, { phyllotaxy: 'lateral', start: 0.15, end: 0.85 }),
+      // (the forks lie nearly level, so the cards on them lie flat and look up instead of standing
+      // steep; side shoots are folded roofs, so none reads as a line)
+      forks('Crown forks', { count: 7, angle: 60, upAttraction: 0.08, gravity: 0.24 }, [
+        bough(leaf, 'Fork foliage', 2.2, { start: 0.6, end: 0.62 }),
+        sprays(leaf, 'Outer leaves', 5, 1.8, { phyllotaxy: 'lateral', start: 0.15, end: 0.85, angle: 40, widthSegments: 2, fold: -0.45 }),
       ]),
-      sprays(leaf, 'Inner canopy', 5, 2.3, { start: 0.4, end: 0.95 }),
+      sprays(leaf, 'Inner canopy', 5, 2.1, { start: 0.45, end: 0.9, angle: 68, widthSegments: 2, fold: -0.45 }),
+      bough(leaf, 'Scaffold ends', 2.4, { start: 0.7, end: 0.72 }),
     ]),
     sprays(leaf, 'Top foliage', 8, 2.1, { start: 0.86, end: 0.99, phyllotaxy: 'spiral', angle: 40, faceOut: 0.6, tipLeaf: true }),
   ]);
@@ -103,9 +106,11 @@ function swampOak() {
           bough(leaf, 'Twig foliage', 2.1, { start: 0.1, end: 0.12 }),
         ]),
         bough(leaf, 'Fork foliage', 2.6, { start: 0.42, end: 0.44 }),
-        sprays(leaf, 'Side shoots', 4, 1.9, { phyllotaxy: 'lateral', start: 0.12, end: 0.5 }),
+        sprays(leaf, 'Side shoots', 6, 1.9, { phyllotaxy: 'lateral', start: 0.12, end: 0.85, angle: 42, widthSegments: 2, fold: -0.45 }),
       ]),
-      sprays(leaf, 'Inner canopy', 4, 2.3, { start: 0.35, end: 0.9 }),
+      sprays(leaf, 'Inner canopy', 6, 2.2, { start: 0.3, end: 0.9, angle: 42, widthSegments: 2, fold: -0.45 }),
+      // (the limbs' own tips carry a card too: no limb reaches bare out of the crown)
+      bough(leaf, 'Limb ends', 2.6, { start: 0.65, end: 0.67 }),
     ]),
     sprays(leaf, 'Crown top', 7, 2.1, { start: 0.84, end: 0.99, phyllotaxy: 'spiral', angle: 45, tipLeaf: true }),
   ]);
@@ -141,7 +146,8 @@ function americanElm() {
         // a card bending with each fan, pendant shoots off it, all facing out of the crown)
         bough(leaf, 'Fan foliage', 2.4, { start: 0.3, end: 0.32, widthScale: 0.8, lengthSegments: 2, widthSegments: 1, fold: 0, faceOut: 0.6 }),
         sprays(leaf, 'Pendant leaves', 4, 1.7, { start: 0.1, end: 0.8, droop: 0.4, curl: 0.25, faceOut: 0.7 }),
-      ]), sprays(leaf, 'Crown mantle', 3, 2.0, { start: 0.55, end: 0.95, faceOut: 0.6 }),
+      ]), sprays(leaf, 'Crown mantle', 4, 2.0, { start: 0.5, end: 0.95, faceOut: 0.6 }),
+      bough(leaf, 'Limb ends', 2.3, { start: 0.75, end: 0.77, widthScale: 0.85, faceOut: 0.6 }),
     ]),
     sprays(leaf, 'Crown center', 4, 1.7, { start: 0.85, end: 0.99, phyllotaxy: 'spiral', angle: 40, faceOut: 0.7, tipLeaf: true }),
   ]);

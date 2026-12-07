@@ -441,10 +441,14 @@ function cityLinden() {
           // side shoots; the limbs carry shoots inside, the leader a tuft at the top)
           children: [
             { type: 'leaves', name: 'Foliage cards', params: twigCard(leaf.id, { start: 0.15, end: 0.17, size: 2.0 }) },
-            { type: 'leaves', name: 'Side shoots', params: sprigCard(leaf.id, { count: 4, start: 0.2, end: 0.85, size: 1.6 }) },
+            // (the side shoots are folded roofs too, so none reads as a line seen from its edge)
+            { type: 'leaves', name: 'Side shoots', params: sprigCard(leaf.id, { count: 3, start: 0.2, end: 0.85, size: 1.55, widthSegments: 2, fold: -0.45 }) },
           ],
         }, {
-          type: 'leaves', name: 'Inner cards', params: sprigCard(leaf.id, { count: 4, start: 0.35, end: 0.95, scaleToParent: false, size: 1.7 }),
+          type: 'leaves', name: 'Inner cards', params: sprigCard(leaf.id, { count: 3, start: 0.35, end: 0.9, scaleToParent: false, size: 1.65, widthSegments: 2, fold: -0.45 }),
+        }, {
+          // (the limbs' own tips carry a card too: no limb ends bare above its branches)
+          type: 'leaves', name: 'Limb ends', params: twigCard(leaf.id, { start: 0.6, end: 0.62, size: 1.8 }),
         }],
       }, {
         type: 'leaves', name: 'Crown top', params: sprigCard(leaf.id, { count: 4, start: 0.86, end: 0.99, phyllotaxy: 'spiral', scaleToParent: false, tipLeaf: true, size: 1.5, angle: 40, faceOut: 0.6 }),
@@ -567,10 +571,14 @@ function cityOak() {
           // shoots spread to both sides in the same plane)
           children: [
             { type: 'leaves', name: 'Canopy clouds', params: twigCard(leaf.id, { start: 0.12, end: 0.14, size: 2.7, faceOut: 0.6, normalBlend: 0.8, cardPuff: 0.58 }) },
-            { type: 'leaves', name: 'Side clouds', params: sprigCard(leaf.id, { count: 4, start: 0.2, end: 0.85, size: 2.3, faceOut: 0.6, normalBlend: 0.8, cardPuff: 0.58 }) },
+            // (more, smaller side shoots, each a folded roof lying with its branch: none stands as a line)
+            { type: 'leaves', name: 'Side clouds', params: sprigCard(leaf.id, { count: 4, start: 0.15, end: 0.9, size: 1.85, angle: 40, faceOut: 0.6, widthSegments: 2, fold: -0.45, normalBlend: 0.8, cardPuff: 0.58 }) },
           ],
         }, {
-          type: 'leaves', name: 'Inner clouds', params: sprigCard(leaf.id, { count: 5, start: 0.3, end: 0.95, scaleToParent: false, size: 2.3, faceOut: 0.6, normalBlend: 0.8, cardPuff: 0.58 }),
+          type: 'leaves', name: 'Inner clouds', params: sprigCard(leaf.id, { count: 3, start: 0.3, end: 0.9, scaleToParent: false, size: 2.0, angle: 40, faceOut: 0.6, widthSegments: 2, fold: -0.45, normalBlend: 0.8, cardPuff: 0.58 }),
+        }, {
+          // (each bough's own tip carries a card: no bough ends bare beyond its branches)
+          type: 'leaves', name: 'Bough ends', params: twigCard(leaf.id, { start: 0.55, end: 0.57, size: 2.8, faceOut: 0.6, normalBlend: 0.8, cardPuff: 0.58 }),
         }],
       }, {
         type: 'branches', name: 'Crown boughs',
@@ -581,7 +589,7 @@ function cityOak() {
         },
         children: [
           { type: 'leaves', name: 'Upper dome', params: twigCard(leaf.id, { start: 0.2, end: 0.22, size: 2.5, faceOut: 0.6, normalBlend: 0.82, cardPuff: 0.58 }) },
-          { type: 'leaves', name: 'Upper side clouds', params: sprigCard(leaf.id, { count: 4, start: 0.25, end: 0.8, size: 1.8, normalBlend: 0.82, cardPuff: 0.58 }) },
+          { type: 'leaves', name: 'Upper side clouds', params: sprigCard(leaf.id, { count: 4, start: 0.2, end: 0.85, size: 1.7, angle: 40, faceOut: 0.6, widthSegments: 2, fold: -0.45, normalBlend: 0.82, cardPuff: 0.58 }) },
         ],
       }],
     }],
