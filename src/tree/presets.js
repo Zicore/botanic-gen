@@ -854,13 +854,15 @@ function forestOak() {
   });
   const leaf = lowClump('Oak Foliage', {
     shape: 'obovate', width: 0.58, tip: 0.2, lobes: 5, lobeDepth: 0.45, serration: 0, petiole: 0.06, veins: 6, veinAngle: 48,
-    clumpLeaves: 150, clumpLeafSize: 0.1, clumpWidth: 0.95, colorBase: '#2a4d19', colorTip: '#466f25', colorVein: '#7c9c48',
+    clumpLeaves: 230, clumpLeafSize: 0.074, clumpWidth: 0.95, colorBase: '#2a4d19', colorTip: '#466f25', colorVein: '#7c9c48',
     colorSubsurface: '#9ec238', colorVariation: 0.45, dryness: 0.1,
   });
-  // (the cards lie fairly level and look up, as an oak's leaves spread out under the sky: from
-  // above one sees their faces, from the side the boughs' layers and their cross planes)
+  // Few large bough cards that lie fairly level and look up, as an oak's leaves spread out under
+  // the sky. Each is folded along its twig like a flat roof, its two halves sloping down to the
+  // sides: no upright cross plane, which stands crosswise to a level card and reads as a "+".
   const card = (params) => boughCard(leaf.id, {
-    normalBlend: 0.75, cardPuff: 0.5, level: 0.7, faceUp: 0.9, faceOut: 0.25, roll: 15, ...params,
+    normalBlend: 0.75, cardPuff: 0.5, level: 0.7, faceUp: 0.9, faceOut: 0.25, roll: 15,
+    crossPlane: 0, fold: -0.7, deformVar: 0.3, widthSegments: 2, lengthSegments: 1, ...params,
   });
   return build('Forest Oak', [bark, leaf], {
     type: 'tree', id: 'tree', params: { seed: 3404 },
@@ -884,9 +886,9 @@ function forestOak() {
             radiusRatio: 0.5, angle: 52, angleVar: 14, gravity: 0.24, upAttraction: 0.26, outward: 0.22, gnarl: 0.6, gnarlScale: 1.0, collar: 0.28,
             lengthSegments: 3, radialSegments: 3, flex: 0.6,
           },
-          children: [{ type: 'leaves', name: 'Foliage', params: card({ count: 6, size: 1.45, sizeVar: 0.3 }) }],
+          children: [{ type: 'leaves', name: 'Foliage', params: card({ count: 6, size: 2.0, sizeVar: 0.25 }) }],
         }, {
-          type: 'leaves', name: 'Inner foliage', params: card({ count: 4, start: 0.3, size: 1.35, tipLeaf: false }),
+          type: 'leaves', name: 'Inner foliage', params: card({ count: 4, start: 0.3, size: 1.8, tipLeaf: false }),
         }],
       }, {
         type: 'branches', name: 'Crown boughs',
@@ -895,7 +897,7 @@ function forestOak() {
           radiusRatio: 0.5, angle: 36, angleVar: 10, gravity: 0.16, upAttraction: 0.3, outward: 0.18, gnarl: 0.5, gnarlScale: 0.6, collar: 0.5,
           lengthSegments: 4, radialSegments: 4, flex: 0.45,
         },
-        children: [{ type: 'leaves', name: 'Upper crown', params: card({ count: 8, start: 0.2, size: 1.4 }) }],
+        children: [{ type: 'leaves', name: 'Upper crown', params: card({ count: 8, start: 0.2, size: 1.9 }) }],
       }],
     }],
   });
