@@ -913,7 +913,7 @@ function forestFir() {
   const needles = makeMaterial('leaf', 'Fir Bough', {
     kind: 'fir', needleDensity: 0.78, needleLength: 0.17, needleAngle: 68, needleCurve: 0.15, needleWidth: 0.62, sideShoots: 7,
     colorBase: '#244532', colorTip: '#4c744e', colorVein: '#596648', colorSubsurface: '#77965c', colorVariation: 0.34,
-    dryness: 0.02, roughness: 0.66, translucency: 0.32, alphaCutoff: 0.36, resolution: 512, variants: 2,
+    dryness: 0.02, roughness: 0.66, translucency: 0.32, alphaCutoff: 0.36, resolution: 512, variants: 1,
   });
   const bough = (params) => lowCard(needles.id, {
     countByLength: false, scaleToParent: true, start: 0, end: 0.035, count: 1, tipLeaf: false,

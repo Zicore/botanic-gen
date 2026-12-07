@@ -451,6 +451,11 @@ function drawClump(layers, map, p, aspect, rng) {
   for (const lf of leaves) drawBroadleaf(layers, subMapper(map, lf.x, lf.y, lf.ang, lf.size), p, leafAsp, rng, lf.tone, lf.shadow);
 }
 
+// Narrowest needle drawn, in texels, and the spacing of the needles on one side of a twig, in
+// mean needle widths, measured across the needles: 1.6 leaves 0.6 of a width of air.
+const NEEDLE_MIN_PX = 1.5;
+const NEEDLE_GAP = 1.6;
+
 /** @param {ReturnType<typeof cellMapper>} map */
 function drawNeedleShoot(layers, map, p, rng, origin, dir, length, scale, depth) {
   const bend = rng.signed() * 0.08;
@@ -464,8 +469,17 @@ function drawNeedleShoot(layers, map, p, rng, origin, dir, length, scale, depth)
   const toPx = (q) => map.P(q[0], q[1]);
   woodStroke(layers, twig.map(toPx), (0.012 + 0.018 * p.twigWidth) * map.unit * scale, 0.004 * map.unit * scale);
 
-  const count = Math.round(p.needleDensity * 170 * length * scale + 8);
   const ang = (p.needleAngle * Math.PI) / 180;
+  // fir needles are flat and blunt; spruce and pine needles taper to a point
+  const tipW = p.kind === 'fir' ? 0.55 : 0.15;
+  // Needles are counted per texel, not per shoot. Counted per shoot, a shoot drawn small (each
+  // lateral of a fir bough) gets as many needles as one filling the card, they merge into a solid
+  // sheet, and the needles on it read as the veins of a leaf. Each needle stays at least
+  // NEEDLE_MIN_PX wide, and the needles on one side of a twig keep air between them.
+  const width = Math.max(NEEDLE_MIN_PX, (0.008 + 0.016 * p.needleWidth) * map.unit * scale);
+  const across = 2 * length * map.unit * Math.max(0.35, Math.sin(ang)); // both sides, across the needles
+  const room = across / (NEEDLE_GAP * width * (1 + tipW) * 0.5);
+  const count = Math.max(6, Math.round(Math.min(p.needleDensity * 170 * length * scale + 8, room)));
   for (let i = 0; i < count; i++) {
     const t = Math.min(1, (i + rng.next() * 0.8) / count);
     const k = Math.min(15, Math.floor(t * 16));
@@ -484,16 +498,16 @@ function drawNeedleShoot(layers, map, p, rng, origin, dir, length, scale, depth)
       const s = j / 6;
       pts.push(toPx([base[0] + d[0] * L * s - d[1] * curve * s * s, base[1] + d[1] * L * s + d[0] * curve * s * s]));
     }
-    const w = (0.008 + 0.016 * p.needleWidth) * map.unit * scale;
+    const w = width;
     layers.mask.ctx.fillStyle = '#fff';
-    taperedStroke(layers.mask.ctx, pts, w, w * 0.15);
+    taperedStroke(layers.mask.ctx, pts, w, w * tipW);
     layers.veins.ctx.fillStyle = 'rgba(255,255,255,0.8)';
     taperedStroke(layers.veins.ctx, pts, w * 0.4, w * 0.05);
     const tint = rng.next();
     // The shaded base and fresh tips repeat on each shoot within a fir bough.
     const g = Math.round(p.tintShootTips ? 18 + 185 * t + 48 * tint : 60 + tint * 140);
     layers.tint.ctx.fillStyle = `rgb(${g},${g},${g})`;
-    taperedStroke(layers.tint.ctx, pts, w, w * 0.15);
+    taperedStroke(layers.tint.ctx, pts, w, w * tipW);
   }
 
   if (depth === 0 && p.sideShoots > 0) {
