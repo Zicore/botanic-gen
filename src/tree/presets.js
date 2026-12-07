@@ -1,7 +1,7 @@
 // Species presets, expressed as nested generator specs.
 
 import { makeMaterial } from './document.js';
-import { build, lowBark, lowCard, lowClump, shellCard, boughCard } from './presetUtils.js';
+import { build, lowBark, lowCard, lowClump, shellCard, roofCard, shingleCard } from './presetUtils.js';
 import { CATACLYSM_PRESETS } from './cataclysmPresets.js';
 
 // ---------------------------------------------------------------------------
@@ -39,29 +39,27 @@ function oak() {
           type: 'branches', name: 'Branches',
           params: {
             count: 14, start: 0.14, end: 1, phyllotaxy: 'alternate', rotationJitter: 45, length: 0.5,
-            lengthCurve: [[0, 1], [1, 0.48]], radiusRatio: 0.54, angle: 50, angleVar: 13, gravity: 0.28,
-            upAttraction: 0.25, outward: 0.16, gnarl: 0.65, gnarlScale: 1.1, lengthSegments: 7, radialSegments: 6, flex: 0.5,
+            lengthCurve: [[0, 1], [1, 0.48]], radiusRatio: 0.54, angle: 56, angleVar: 13, gravity: 0.3,
+            upAttraction: 0.12, outward: 0.16, gnarl: 0.65, gnarlScale: 1.1, lengthSegments: 7, radialSegments: 6, flex: 0.5,
           },
           children: [{
             type: 'branches', name: 'Twigs',
             params: {
-              count: 9, start: 0.12, end: 1, phyllotaxy: 'alternate', rotationJitter: 55, length: 0.34,
-              lengthCurve: [[0, 1], [1, 0.55]], radiusRatio: 0.48, angle: 46, angleVar: 14, gravity: 0.14,
-              upAttraction: 0.2, outward: 0.12, gnarl: 0.48, gnarlScale: 2.5, lengthSegments: 3, radialSegments: 4, flex: 0.7, collar: 0.3,
+              count: 9, start: 0.12, end: 1, phyllotaxy: 'lateral', rotationJitter: 30, length: 0.34,
+              lengthCurve: [[0, 1], [1, 0.55]], radiusRatio: 0.48, angle: 56, angleVar: 14, gravity: 0.24,
+              upAttraction: 0.05, outward: 0.12, gnarl: 0.48, gnarlScale: 2.5, lengthSegments: 3, radialSegments: 4, flex: 0.7, collar: 0.3,
             },
             children: [{
               type: 'leaves', name: 'Leaf clusters',
-              params: {
-                count: 8, start: 0.14, end: 1, phyllotaxy: 'spiral', size: 0.76, sizeVar: 0.2, angle: 45, faceUp: 0.52,
-                roll: 35, droop: 0.05, fold: 0.12, curl: 0.14, lengthSegments: 2, material: leaf.id, normalBlend: 0.65, cardPuff: 0.38,
-              },
+              params: roofCard(leaf.id, {
+                count: 8, start: 0.14, end: 1, size: 0.84, sizeVar: 0.2, droop: 0.05, curl: 0.14, normalBlend: 0.65, cardPuff: 0.38,
+              }),
             }],
           }, {
             type: 'leaves', name: 'Inner foliage',
-            params: {
-              count: 5, start: 0.3, end: 0.95, phyllotaxy: 'spiral', size: 0.82, sizeVar: 0.2, angle: 48, faceUp: 0.55,
-              roll: 38, droop: 0.05, fold: 0.12, curl: 0.12, lengthSegments: 2, material: leaf.id, normalBlend: 0.68, cardPuff: 0.38,
-            },
+            params: roofCard(leaf.id, {
+              count: 5, start: 0.3, end: 0.95, size: 0.9, sizeVar: 0.2, droop: 0.05, curl: 0.12, normalBlend: 0.68, cardPuff: 0.38,
+            }),
           }],
         }],
       }],
@@ -108,17 +106,16 @@ function birch() {
           },
           children: [{
             type: 'leaves', name: 'Leaves',
-            params: {
-              count: 7, start: 0.1, size: 0.58, sizeVar: 0.22, angle: 28, faceUp: 0.35, roll: 40, droop: 0.28, fold: 0.12,
-              curl: 0.12, lengthSegments: 2, material: leaf.id, normalBlend: 0.6,
-            },
+            params: shingleCard(leaf.id, {
+              count: 8, start: 0.1, size: 0.62, sizeVar: 0.22, angle: 28, droop: 0.28, curl: 0.12, normalBlend: 0.6, cardPuff: 0.45,
+            }),
           }],
         }, {
           type: 'leaves', name: 'Crown foliage',
-          params: {
-            count: 5, start: 0.3, end: 0.95, size: 0.62, sizeVar: 0.2, angle: 34, faceUp: 0.45, roll: 35, droop: 0.18,
-            fold: 0.1, curl: 0.1, tipLeaf: false, lengthSegments: 2, material: leaf.id, normalBlend: 0.65,
-          },
+          params: shingleCard(leaf.id, {
+            count: 6, start: 0.3, end: 0.95, size: 0.66, sizeVar: 0.2, angle: 34, droop: 0.18, curl: 0.1, tipLeaf: false,
+            normalBlend: 0.65, cardPuff: 0.45,
+          }),
         }],
       }],
     }],
@@ -224,10 +221,10 @@ function willow() {
             },
             children: [{
               type: 'leaves', name: 'Willow fronds',
-              params: {
-                count: 6, start: 0.08, end: 1, size: 0.72, sizeVar: 0.2, angle: 22, faceUp: 0.2, roll: 35, droop: 0.45,
-                fold: 0.1, curl: 0.15, lengthSegments: 2, flutter: 0.85, material: leaf.id, normalBlend: 0.6,
-              },
+              params: shingleCard(leaf.id, {
+                count: 7, start: 0.08, end: 1, size: 0.74, sizeVar: 0.2, angle: 22, droop: 0.45, curl: 0.15, lengthSegments: 2,
+                flutter: 0.85, normalBlend: 0.6, cardPuff: 0.45,
+              }),
             }],
           }],
         }],
@@ -267,22 +264,21 @@ function maple() {
           type: 'branches', name: 'Branches',
           params: {
             count: 9, start: 0.15, end: 1, phyllotaxy: 'opposite', rotationJitter: 35, length: 0.52,
-            lengthCurve: [[0, 1], [1, 0.5]], radiusRatio: 0.52, angle: 50, gravity: 0.2, upAttraction: 0.25, outward: 0.2,
+            lengthCurve: [[0, 1], [1, 0.5]], radiusRatio: 0.52, angle: 58, gravity: 0.26, upAttraction: 0.08, outward: 0.2,
             flatten: 0.25, gnarl: 0.45, gnarlScale: 1.2, lengthSegments: 5, radialSegments: 4, flex: 0.65,
           },
           children: [{
             type: 'leaves', name: 'Maple clusters',
-            params: {
-              count: 8, start: 0.12, end: 1, phyllotaxy: 'opposite', size: 0.78, sizeVar: 0.22, angle: 48, faceUp: 0.65,
-              roll: 30, droop: 0.05, fold: 0.14, curl: 0.12, lengthSegments: 2, material: leaf.id, normalBlend: 0.68,
-            },
+            params: roofCard(leaf.id, {
+              count: 8, start: 0.12, end: 1, phyllotaxy: 'opposite', size: 0.84, sizeVar: 0.22, droop: 0.05, curl: 0.12,
+              normalBlend: 0.68, cardPuff: 0.45,
+            }),
           }],
         }, {
           type: 'leaves', name: 'Canopy fill',
-          params: {
-            count: 4, start: 0.3, end: 0.95, size: 0.88, sizeVar: 0.2, angle: 52, faceUp: 0.7, roll: 35,
-            tipLeaf: false, lengthSegments: 2, material: leaf.id, normalBlend: 0.72,
-          },
+          params: roofCard(leaf.id, {
+            count: 4, start: 0.3, end: 0.95, size: 0.94, sizeVar: 0.2, tipLeaf: false, normalBlend: 0.72, cardPuff: 0.45,
+          }),
         }],
       }],
     }],
@@ -366,11 +362,11 @@ function shrub() {
         },
         children: [{
           type: 'leaves', name: 'Leaves',
-          params: { count: 7, start: 0.1, size: 0.34, sizeVar: 0.25, angle: 50, faceUp: 0.45, roll: 40, lengthSegments: 2, material: leaf.id, normalBlend: 0.65 },
+          params: roofCard(leaf.id, { count: 7, start: 0.1, size: 0.37, sizeVar: 0.25, level: 0.5, faceOut: 0.55, normalBlend: 0.65, cardPuff: 0.45 }),
         }],
       }, {
         type: 'leaves', name: 'Stem leaves',
-        params: { count: 6, start: 0.35, size: 0.32, sizeVar: 0.25, angle: 60, faceUp: 0.45, roll: 40, lengthSegments: 2, material: leaf.id, normalBlend: 0.65 },
+        params: roofCard(leaf.id, { count: 6, start: 0.35, size: 0.35, sizeVar: 0.25, level: 0.5, faceOut: 0.55, normalBlend: 0.65, cardPuff: 0.45 }),
       }],
     }],
   });
@@ -405,7 +401,7 @@ function cityLinden() {
   });
   const leaf = lowClump('Linden Foliage', {
     shape: 'cordate', width: 0.8, tip: 0.55, serration: 0.35, teeth: 34, petiole: 0.15, veins: 6, veinAngle: 45,
-    colorBase: '#3d6624', colorTip: '#557f2e', colorVein: '#86a656', colorSubsurface: '#a6c443',
+    clumpLeaves: 190, clumpLeafSize: 0.085, colorBase: '#3d6624', colorTip: '#557f2e', colorVein: '#86a656', colorSubsurface: '#a6c443',
   });
   return build('City Linden', [bark, leaf], {
     type: 'tree', id: 'tree', params: { seed: 2101 },
@@ -426,15 +422,15 @@ function cityLinden() {
           type: 'branches', name: 'Branches',
           params: {
             count: 6, start: 0.25, end: 0.95, phyllotaxy: 'alternate', rotationJitter: 50, length: 0.5, lengthCurve: [[0, 1], [1, 0.6]],
-            radiusRatio: 0.5, angle: 45, angleVar: 15, gravity: 0.25, upAttraction: 0.2, outward: 0.15, gnarl: 0.4, gnarlScale: 1.2, collar: 0.2,
+            radiusRatio: 0.5, angle: 56, angleVar: 15, gravity: 0.3, upAttraction: 0.06, outward: 0.15, gnarl: 0.4, gnarlScale: 1.2, collar: 0.2,
             lengthSegments: 3, radialSegments: 3, flex: 0.65,
           },
-          children: [{ type: 'leaves', name: 'Foliage cards', params: shellCard(leaf.id, { count: 6, size: 1.7 }) }],
+          children: [{ type: 'leaves', name: 'Foliage cards', params: roofCard(leaf.id, { count: 3, size: 2.35 }) }],
         }, {
-          type: 'leaves', name: 'Inner cards', params: shellCard(leaf.id, { count: 4, start: 0.4, size: 1.5, tipLeaf: false }),
+          type: 'leaves', name: 'Inner cards', params: roofCard(leaf.id, { count: 2, start: 0.4, size: 2.1, tipLeaf: false }),
         }],
       }, {
-        type: 'leaves', name: 'Crown top', params: shellCard(leaf.id, { count: 4, start: 0.85, size: 1.6, faceUp: 0.7 }),
+        type: 'leaves', name: 'Crown top', params: roofCard(leaf.id, { count: 3, start: 0.85, size: 1.9 }),
       }],
     }],
   });
@@ -448,7 +444,7 @@ function cityPlane() {
   });
   const leaf = lowClump('Plane Foliage', {
     shape: 'cordate', width: 1.0, tip: 0.6, lobes: 5, lobeDepth: 0.4, serration: 0.1, petiole: 0.2, veins: 5, veinAngle: 55,
-    clumpLeaves: 90, clumpLeafSize: 0.14, colorBase: '#3a5f22', colorTip: '#4f772b', colorVein: '#8aa457', colorSubsurface: '#9fbd3f',
+    clumpLeaves: 150, clumpLeafSize: 0.105, colorBase: '#3a5f22', colorTip: '#4f772b', colorVein: '#8aa457', colorSubsurface: '#9fbd3f',
   });
   return build('City Plane', [bark, leaf], {
     type: 'tree', id: 'tree', params: { seed: 2202 },
@@ -469,12 +465,12 @@ function cityPlane() {
           type: 'branches', name: 'Branches',
           params: {
             count: 7, start: 0.2, end: 0.95, phyllotaxy: 'alternate', rotationJitter: 50, length: 0.42, lengthCurve: [[0, 1], [1, 0.55]],
-            radiusRatio: 0.5, angle: 50, angleVar: 15, gravity: 0.3, upAttraction: 0.2, outward: 0.15, gnarl: 0.5, gnarlScale: 1, collar: 0.2,
+            radiusRatio: 0.5, angle: 58, angleVar: 15, gravity: 0.32, upAttraction: 0.06, outward: 0.15, gnarl: 0.5, gnarlScale: 1, collar: 0.2,
             lengthSegments: 3, radialSegments: 3, flex: 0.6,
           },
-          children: [{ type: 'leaves', name: 'Foliage cards', params: shellCard(leaf.id, { count: 6, size: 2.0 }) }],
+          children: [{ type: 'leaves', name: 'Foliage cards', params: roofCard(leaf.id, { count: 3, size: 2.75 }) }],
         }, {
-          type: 'leaves', name: 'Inner cards', params: shellCard(leaf.id, { count: 4, start: 0.45, size: 1.8, tipLeaf: false }),
+          type: 'leaves', name: 'Inner cards', params: roofCard(leaf.id, { count: 2, start: 0.45, size: 2.5, tipLeaf: false }),
         }],
       }],
     }],
@@ -505,9 +501,9 @@ function cityPoplar() {
           lengthVar: 0.2, radiusRatio: 0.4, angle: 28, angleVar: 8, gravity: 0, upAttraction: 1.1, outward: 0, gnarl: 0.25, gnarlScale: 0.8,
           collar: 0.3, lengthSegments: 3, radialSegments: 3, flex: 0.55,
         },
-        children: [{ type: 'leaves', name: 'Foliage cards', params: shellCard(leaf.id, { count: 6, size: 1.5, angle: 30, faceUp: 0.35 }) }],
+        children: [{ type: 'leaves', name: 'Foliage cards', params: shingleCard(leaf.id, { count: 6, size: 1.5, angle: 30 }) }],
       }, {
-        type: 'leaves', name: 'Trunk cards', params: shellCard(leaf.id, { count: 14, start: 0.15, size: 1.5, angle: 35, faceUp: 0.3 }),
+        type: 'leaves', name: 'Trunk cards', params: shingleCard(leaf.id, { count: 14, start: 0.15, size: 1.5, angle: 35 }),
       }],
     }],
   });
@@ -520,7 +516,7 @@ function cityOak() {
   });
   const leaf = lowClump('Oak Foliage', {
     shape: 'obovate', width: 0.58, tip: 0.2, lobes: 5, lobeDepth: 0.45, serration: 0, petiole: 0.06, veins: 6, veinAngle: 48,
-    clumpLeafSize: 0.14, colorBase: '#2d521a', colorTip: '#487326', colorVein: '#7c9c48', colorSubsurface: '#9ec238', dryness: 0.12,
+    clumpLeaves: 180, clumpLeafSize: 0.105, colorBase: '#2d521a', colorTip: '#487326', colorVein: '#7c9c48', colorSubsurface: '#9ec238', dryness: 0.12,
   });
   return build('City Oak', [bark, leaf], {
     type: 'tree', id: 'tree', params: { seed: 2404 },
@@ -540,22 +536,22 @@ function cityOak() {
         children: [{
           type: 'branches', name: 'Branches',
           params: {
-            count: 7, start: 0.16, end: 1, phyllotaxy: 'alternate', rotationJitter: 50, length: 0.46, lengthCurve: [[0, 1], [1, 0.52]],
-            radiusRatio: 0.5, angle: 52, angleVar: 14, gravity: 0.26, upAttraction: 0.24, outward: 0.22, gnarl: 0.65, gnarlScale: 1.0, collar: 0.28,
+            count: 7, start: 0.16, end: 1, phyllotaxy: 'lateral', rotationJitter: 22, length: 0.46, lengthCurve: [[0, 1], [1, 0.52]],
+            radiusRatio: 0.5, angle: 62, angleVar: 14, gravity: 0.34, upAttraction: 0.04, outward: 0.22, gnarl: 0.65, gnarlScale: 1.0, collar: 0.28,
             lengthSegments: 3, radialSegments: 3, flex: 0.6,
           },
-          children: [{ type: 'leaves', name: 'Canopy clouds', params: shellCard(leaf.id, { count: 6, size: 2.1, normalBlend: 0.8, cardPuff: 0.58 }) }],
+          children: [{ type: 'leaves', name: 'Canopy clouds', params: roofCard(leaf.id, { count: 3, size: 2.85, normalBlend: 0.8, cardPuff: 0.58 }) }],
         }, {
-          type: 'leaves', name: 'Inner clouds', params: shellCard(leaf.id, { count: 4, start: 0.3, size: 1.95, tipLeaf: false, normalBlend: 0.8, cardPuff: 0.58 }),
+          type: 'leaves', name: 'Inner clouds', params: roofCard(leaf.id, { count: 2, start: 0.3, size: 2.7, tipLeaf: false, normalBlend: 0.8, cardPuff: 0.58 }),
         }],
       }, {
         type: 'branches', name: 'Crown boughs',
         params: {
           count: 4, countByLength: false, start: 0.74, end: 0.99, length: 0.45, lengthCurve: [[0, 1], [1, 0.65]],
-          radiusRatio: 0.5, angle: 38, angleVar: 10, gravity: 0.18, upAttraction: 0.28, outward: 0.18, gnarl: 0.55, gnarlScale: 0.6, collar: 0.5,
+          radiusRatio: 0.5, angle: 58, angleVar: 10, gravity: 0.24, upAttraction: 0.1, outward: 0.18, gnarl: 0.55, gnarlScale: 0.6, collar: 0.5,
           lengthSegments: 4, radialSegments: 4, flex: 0.45,
         },
-        children: [{ type: 'leaves', name: 'Upper dome', params: shellCard(leaf.id, { count: 6, start: 0.2, size: 2.05, faceUp: 0.68, normalBlend: 0.82, cardPuff: 0.58 }) }],
+        children: [{ type: 'leaves', name: 'Upper dome', params: roofCard(leaf.id, { count: 3, start: 0.2, size: 2.75, normalBlend: 0.82, cardPuff: 0.58 }) }],
       }],
     }],
   });
@@ -697,10 +693,10 @@ function cityBirch() {
         },
         children: [{
           type: 'leaves', name: 'Hanging cards',
-          params: shellCard(leaf.id, { count: 9, start: 0.12, size: 1.5, angle: 35, faceUp: 0.35, droop: 0.42, curl: 0.2 }),
+          params: shingleCard(leaf.id, { count: 9, start: 0.12, size: 1.5, angle: 35, droop: 0.42, curl: 0.2 }),
         }],
       }, {
-        type: 'leaves', name: 'Crown top', params: shellCard(leaf.id, { count: 5, start: 0.84, size: 1.35, faceUp: 0.45, droop: 0.2 }),
+        type: 'leaves', name: 'Crown top', params: roofCard(leaf.id, { count: 3, start: 0.84, size: 1.6, droop: 0.1 }),
       }],
     }],
   });
@@ -713,7 +709,7 @@ function cityCherry() {
   });
   const blossom = lowClump('Cherry Blossom', {
     seed: 17, shape: 'elliptic', width: 0.85, tip: 0.15, serration: 0, petiole: 0.1, veins: 3, veinStrength: 0.15,
-    clumpLeaves: 160, clumpLeafSize: 0.08, twigWidth: 0.2,
+    clumpLeaves: 240, clumpLeafSize: 0.065, twigWidth: 0.2,
     colorBase: '#f0889e', colorTip: '#f8bcc8', colorVein: '#b8607f', colorSubsurface: '#ffc9dc', colorVariation: 0.3,
     dryness: 0, roughness: 0.65, translucency: 0.7,
   });
@@ -739,9 +735,9 @@ function cityCherry() {
             radiusRatio: 0.5, angle: 55, angleVar: 15, gravity: 0.35, upAttraction: 0.15, gnarl: 0.6, gnarlScale: 1.4, collar: 0.2,
             lengthSegments: 3, radialSegments: 3, flex: 0.65,
           },
-          children: [{ type: 'leaves', name: 'Blossom cards', params: shellCard(blossom.id, { count: 6, size: 1.4, faceUp: 0.65 }) }],
+          children: [{ type: 'leaves', name: 'Blossom cards', params: roofCard(blossom.id, { count: 3, size: 1.95 }) }],
         }, {
-          type: 'leaves', name: 'Inner cards', params: shellCard(blossom.id, { count: 4, start: 0.35, size: 1.3, tipLeaf: false, faceUp: 0.65 }),
+          type: 'leaves', name: 'Inner cards', params: roofCard(blossom.id, { count: 2, start: 0.35, size: 1.85, tipLeaf: false }),
         }],
       }],
     }],
@@ -804,12 +800,13 @@ function citySapling() {
         type: 'branches', name: 'Branches',
         params: {
           count: 7, countByLength: false, start: 0.5, end: 0.95, length: 0.3, lengthCurve: [[0, 1], [1, 0.5]], lengthVar: 0.2,
-          radiusRatio: 0.5, angle: 40, angleVar: 10, gravity: 0.1, upAttraction: 0.5, gnarl: 0.3, gnarlScale: 1.5, collar: 0.2,
+          radiusRatio: 0.5, angle: 48, angleVar: 10, gravity: 0.16, upAttraction: 0.25, gnarl: 0.3, gnarlScale: 1.5, collar: 0.2,
           lengthSegments: 3, radialSegments: 3, flex: 0.8,
         },
-        children: [{ type: 'leaves', name: 'Foliage cards', params: shellCard(leaf.id, { count: 4, size: 0.8, faceUp: 0.5 }) }],
+        // (flat level cards, 2 triangles each: the sapling's budget is too small for roof folds)
+        children: [{ type: 'leaves', name: 'Foliage cards', params: roofCard(leaf.id, { count: 4, size: 0.9, widthSegments: 1 }) }],
       }, {
-        type: 'leaves', name: 'Leader cards', params: shellCard(leaf.id, { count: 4, start: 0.7, size: 0.7, faceUp: 0.4 }),
+        type: 'leaves', name: 'Leader cards', params: roofCard(leaf.id, { count: 4, start: 0.7, size: 0.8, widthSegments: 1 }),
       }],
     }],
   });
@@ -821,7 +818,7 @@ function cityShrub() {
     colorTop: '#5e5246', colorCrack: '#2d241d', colorVar: '#6f6355', tileSize: 0.4,
   });
   const leaf = lowClump('Shrub Foliage', {
-    shape: 'elliptic', width: 0.5, tip: 0.55, serration: 0.15, petiole: 0.08, veins: 6, clumpLeaves: 130, clumpLeafSize: 0.1,
+    shape: 'elliptic', width: 0.5, tip: 0.55, serration: 0.15, petiole: 0.08, veins: 6, clumpLeaves: 150, clumpLeafSize: 0.09,
     colorBase: '#335c25', colorTip: '#47762f', colorVein: '#7ea150', colorSubsurface: '#8fbf3a',
     colorVariation: 0.35,
   });
@@ -836,16 +833,16 @@ function cityShrub() {
       },
       children: [{
         type: 'leaves', name: 'Foliage cards',
-        params: shellCard(leaf.id, { count: 10, start: 0.15, size: 0.9, angle: 55, faceUp: 0.5, normalBlend: 0.85 }),
+        params: roofCard(leaf.id, { count: 5, start: 0.15, size: 1.2, level: 0.5, faceOut: 0.55, normalBlend: 0.85 }),
       }],
     }],
   });
 }
 
 // Forest templates: for woods of many thousand instanced trees that are also seen from close by
-// (a camera walking among them). Same budget idea as the city trees, but the foliage is spread
-// over more, smaller cards that are arched and carry a cross plane (boughCard), so a crown seen
-// from below or from the side shows depth. The fir carries a fan of needle shoots on each bough card.
+// (a camera walking among them). Same budget idea as the city trees. The oak's roof-folded level
+// cards (roofCard) are the model for every broadleaved crown; the birch's hanging cards face out
+// of the crown (shingleCard). The fir carries a fan of needle shoots on each bough card.
 
 function forestOak() {
   const bark = lowBark('Oak Bark', {
@@ -859,13 +856,9 @@ function forestOak() {
   });
   // The boughs spread wide and their branches fork to the sides, nearly level, so the level
   // cards continue them instead of bending off the tip of a steep twig.
-  // Few large bough cards that lie fairly level and look up, as an oak's leaves spread out under
-  // the sky. Each is folded along its twig like a flat roof, its two halves sloping down to the
-  // sides: no upright cross plane, which stands crosswise to a level card and reads as a "+".
-  const card = (params) => boughCard(leaf.id, {
-    normalBlend: 0.75, cardPuff: 0.5, level: 0.7, faceUp: 0.9, faceOut: 0.25, roll: 15,
-    crossPlane: 0, fold: -0.7, deformVar: 0.3, widthSegments: 2, lengthSegments: 1, ...params,
-  });
+  // Few large roof-folded bough cards that lie fairly level and look up (roofCard): the model the
+  // other broadleaved presets follow.
+  const card = (params) => roofCard(leaf.id, { normalBlend: 0.75, cardPuff: 0.5, ...params });
   return build('Forest Oak', [bark, leaf], {
     type: 'tree', id: 'tree', params: { seed: 3404 },
     children: [{
@@ -974,7 +967,10 @@ function forestBirch() {
     clumpLeaves: 160, clumpLeafSize: 0.085, clumpWidth: 0.85, twigWidth: 0.2,
     colorBase: '#3f6623', colorTip: '#557f31', colorVein: '#8aab52', colorSubsurface: '#b9d14a', colorVariation: 0.4, translucency: 0.7,
   });
-  const card = (params) => boughCard(leaf.id, { normalBlend: 0.75, cardPuff: 0.5, ...params });
+  // The twigs hang: their cards turn their faces out of the crown, all alike, and overlap like
+  // shingles (shingleCard). The few rising shoots at the top carry level roof cards as the oak does.
+  // No cross planes.
+  const shared = { normalBlend: 0.75, cardPuff: 0.5 };
   return build('Forest Birch', [bark, shootBark, leaf], {
     type: 'tree', id: 'tree', params: { seed: 3606 },
     children: [{
@@ -993,10 +989,10 @@ function forestBirch() {
         },
         children: [{
           type: 'leaves', name: 'Hanging foliage',
-          params: card({ count: 12, start: 0.12, size: 1.1, angle: 35, faceUp: 0.35, droop: 0.42 }),
+          params: shingleCard(leaf.id, { ...shared, count: 18, start: 0.12, size: 1.25, angle: 35, droop: 0.42, curl: 0.4 }),
         }],
       }, {
-        type: 'leaves', name: 'Crown top', params: card({ count: 8, start: 0.84, size: 0.9, faceUp: 0.45, droop: 0.2 }),
+        type: 'leaves', name: 'Crown top', params: roofCard(leaf.id, { ...shared, count: 6, start: 0.84, size: 1.1, droop: 0.1 }),
       }],
     }],
   });

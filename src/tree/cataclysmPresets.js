@@ -1,7 +1,7 @@
 // Temperate woodland, wetland and disturbance variants for Cataclysm.
 // Each function returns a fresh, editable graph and a local material library.
 import { makeMaterial } from './document.js';
-import { build, lowBark, lowCard, lowClump, shellCard } from './presetUtils.js';
+import { build, lowBark, lowCard, lowClump, roofCard, shingleCard } from './presetUtils.js';
 
 function tree(name, seed, bark, leaf, stem, children) {
   return build(name, leaf ? [bark, leaf] : [bark], {
@@ -30,10 +30,12 @@ function forks(name, params, children = []) {
 
 function sprays(leaf, name, count, size, params = {}) {
   const shared = { count, size, sizeVar: 0.22, cardPuff: 0.38, normalBlend: 0.72 };
-  // Needle tufts keep plain cards. Leafy boughs face out of the crown, and half of them carry a
-  // cross plane at LOD0, which gives a bough depth seen from its side.
+  // Needle tufts keep plain cards. Leafy boughs are laid out as in the Forest Oak: roof-folded
+  // cards that lie level and look up, no cross planes. Hanging boughs (hang: true) turn their
+  // faces out of the crown instead, so their curtains overlap rather than cross.
   if (leaf.params.kind === 'fir') return { type: 'leaves', name, params: lowCard(leaf.id, { ...shared, roll: 50, ...params }) };
-  return { type: 'leaves', name, params: shellCard(leaf.id, { ...shared, crossPlane: 0.5, crossShare: 0.5, ...params }) };
+  const { hang, ...rest } = params;
+  return { type: 'leaves', name, params: (hang ? shingleCard : roofCard)(leaf.id, { ...shared, ...rest }) };
 }
 
 function foliage(name, params) {
@@ -66,14 +68,14 @@ function whitePine() {
 function tulipPoplar() {
   const bark = lowBark('Tulip Poplar Bark', { style: 'furrowed', scale: 20, stretch: 5.2, colorTop: '#726c56', colorCrack: '#363126', colorVar: '#827e69' });
   const leaf = foliage('Tulip Leaves', { shape: 'deltoid', width: 0.91, lobes: 4, lobeDepth: 0.32, tip: 0.12,
-    clumpLeafSize: 0.15, colorBase: '#406033', colorTip: '#77934d', colorVein: '#8b995e', colorSubsurface: '#b2ba62' });
+    clumpLeaves: 150, clumpLeafSize: 0.135, colorBase: '#406033', colorTip: '#77934d', colorVein: '#8b995e', colorSubsurface: '#b2ba62' });
   return tree('Tulip Poplar', 6102, bark, leaf, { length: 22, radius: 0.45, tilt: 1, gnarl: 0.07, flare: 0.65 }, [
     limb('Ascending scaffolds', { count: 14, start: 0.44, end: 0.97, length: 0.36, lengthCurve: [[0.44, 0.91], [0.62, 1], [1, 0.25]],
       radiusRatio: 0.48, angle: 46, upAttraction: 0.38, gravity: 0.12, gnarl: 0.25 }, [
-      forks('Crown forks', { count: 7, angle: 48, upAttraction: 0.37 }, [sprays(leaf, 'Outer leaves', 7, 2.15, { start: 0.06 })]),
-      sprays(leaf, 'Inner canopy', 6, 2.35),
+      forks('Crown forks', { count: 7, angle: 60, upAttraction: 0.1, gravity: 0.22, phyllotaxy: 'lateral' }, [sprays(leaf, 'Outer leaves', 6, 2.4, { start: 0.06 })]),
+      sprays(leaf, 'Inner canopy', 4, 2.75),
     ]),
-    sprays(leaf, 'Top foliage', 10, 1.9, { start: 0.84 }),
+    sprays(leaf, 'Top foliage', 7, 2.2, { start: 0.84 }),
   ]);
 }
 
@@ -81,17 +83,17 @@ function swampOak() {
   const bark = lowBark('Old Oak Bark', { style: 'furrowed', scale: 17, stretch: 5.4, depth: 0.91, moss: 0.23,
     colorTop: '#645b4a', colorCrack: '#25221b', colorVar: '#847a63' });
   const leaf = foliage('Oak Leaves', { shape: 'obovate', width: 0.63, lobes: 5, lobeDepth: 0.39, tip: 0.17, serration: 0,
-    clumpWidth: 0.99, colorBase: '#334d2b', colorTip: '#617944', colorVein: '#84935a', colorSubsurface: '#a7b664' });
+    clumpWidth: 0.99, clumpLeaves: 150, clumpLeafSize: 0.11, colorBase: '#334d2b', colorTip: '#617944', colorVein: '#84935a', colorSubsurface: '#a7b664' });
   return tree('Swamp White Oak', 6103, bark, leaf, { length: 10.5, radius: 0.66, tilt: 6, gnarl: 0.43, flare: 1.05, radialSegments: 9 }, [
     limb('Spreading limbs', { count: 8, start: 0.26, end: 0.92, length: 0.72, lengthCurve: [[0.26, 1], [0.58, 0.95], [1, 0.53]],
       angle: 72, angleCurve: [[0.26, 1.14], [1, 0.63]], gnarl: 0.7, radiusRatio: 0.65, collar: 0.8, radialSegments: 5, lengthSegments: 6 }, [
-      forks('Crooked forks', { count: 7, length: 0.54, gnarl: 0.72, angle: 57 }, [
-        forks('Outer twigs', { count: 2, start: 0.48, length: 0.46, angle: 48, lengthSegments: 2 }, [sprays(leaf, 'Leaf clusters', 3, 1.72)]),
-        sprays(leaf, 'Fork foliage', 5, 2.05),
+      forks('Crooked forks', { count: 7, length: 0.54, gnarl: 0.72, angle: 62, upAttraction: 0.08, gravity: 0.3, phyllotaxy: 'lateral' }, [
+        forks('Outer twigs', { count: 2, start: 0.48, length: 0.46, angle: 58, upAttraction: 0.05, gravity: 0.3, lengthSegments: 2 }, [sprays(leaf, 'Leaf clusters', 3, 2.1)]),
+        sprays(leaf, 'Fork foliage', 4, 2.4),
       ]),
-      sprays(leaf, 'Inner canopy', 4, 2.2, { start: 0.45 }),
+      sprays(leaf, 'Inner canopy', 3, 2.55, { start: 0.45 }),
     ]),
-    sprays(leaf, 'Crown top', 7, 1.9, { start: 0.82 }),
+    sprays(leaf, 'Crown top', 5, 2.25, { start: 0.82 }),
   ]);
 }
 
@@ -102,11 +104,11 @@ function redMaple() {
     clumpLeaves: 145, colorBase: '#81382b', colorTip: '#cc6335', colorVein: '#ad6638', colorSubsurface: '#e78c41', colorVariation: 0.6 });
   return tree('Autumn Red Maple', 6104, bark, leaf, { length: 11.6, radius: 0.32, tilt: 3 }, [
     limb('Low crown forks', { count: 10, start: 0.24, end: 0.93, length: 0.52, angle: 52, upAttraction: 0.46, radiusRatio: 0.57 }, [
-      forks('Paired branches', { count: 7, phyllotaxy: 'opposite', length: 0.49, angle: 48 }, [
-        sprays(leaf, 'Dense leaf clusters', 7, 1.67, { start: 0.06, angle: 62, roll: 65, droop: 0.16, faceUp: 0.66, widthSegments: 2, fold: 0.26 }),
-      ]), sprays(leaf, 'Inner foliage', 7, 1.9),
+      forks('Paired branches', { count: 7, phyllotaxy: 'opposite', length: 0.49, angle: 58, upAttraction: 0.1, gravity: 0.26 }, [
+        sprays(leaf, 'Dense leaf clusters', 6, 1.8, { start: 0.06, droop: 0.08 }),
+      ]), sprays(leaf, 'Inner foliage', 5, 2.2),
     ]),
-    sprays(leaf, 'Crown foliage', 10, 1.7, { start: 0.75 }),
+    sprays(leaf, 'Crown foliage', 7, 2.0, { start: 0.75 }),
   ]);
 }
 
@@ -118,10 +120,10 @@ function americanElm() {
     limb('Vase limbs', { count: 9, start: 0.37, end: 0.79, length: 0.85, lengthCurve: [[0, 1], [1, 0.78]], radiusRatio: 0.67,
       angle: 36, gravity: 0.79, gravityCurve: [[0, 0], [0.45, 0.16], [1, 1]], outward: 0.69, upAttraction: 0.09, lengthSegments: 7, radialSegments: 5 }, [
       forks('Arching fans', { count: 8, length: 0.41, start: 0.33, phyllotaxy: 'lateral', angle: 50, upAttraction: 0.12, gravity: 0.64 }, [
-        sprays(leaf, 'Pendant leaves', 7, 1.75, { start: 0.10, droop: 0.42, curl: 0.3 }),
-      ]), sprays(leaf, 'Crown mantle', 7, 2.0, { start: 0.55 }),
+        sprays(leaf, 'Pendant leaves', 8, 1.9, { start: 0.10, droop: 0.42, curl: 0.3, hang: true }),
+      ]), sprays(leaf, 'Crown mantle', 5, 2.3, { start: 0.55 }),
     ]),
-    sprays(leaf, 'Crown center', 7, 1.65, { start: 0.85 }),
+    sprays(leaf, 'Crown center', 5, 1.95, { start: 0.85 }),
   ]);
 }
 
@@ -134,8 +136,8 @@ function riverBirch() {
     tilt: 5, gnarl: 0.24, flare: 0.34, flareLobes: 0, radialSegments: 6 }, [
     limb('Fine lateral branches', { count: 13, start: 0.36, end: 0.995, length: 0.29, lengthCurve: [[0.36, 0.95], [0.6, 1], [1, 0.18]],
       angle: 49, gravity: 0.51, upAttraction: 0.16, gnarl: 0.32, radiusRatio: 0.36, lengthSegments: 3, radialSegments: 3 }, [
-      sprays(leaf, 'Airy leaf sprays', 9, 1.34, { droop: 0.28, faceUp: 0.45, widthSegments: 2, fold: 0.23 }),
-    ]), sprays(leaf, 'Stem tips', 6, 1.12, { start: 0.88, angle: 32 }),
+      sprays(leaf, 'Airy leaf sprays', 10, 1.45, { droop: 0.28, hang: true }),
+    ]), sprays(leaf, 'Stem tips', 4, 1.35, { start: 0.88, angle: 32 }),
   ]);
 }
 
@@ -153,10 +155,10 @@ function blackWillow() {
       gnarl: 0.54, outward: 0.33, lengthSegments: 6, radialSegments: 5 }, [
       forks('Slender switches', { count: 9, length: 0.55, angle: 50, gravity: 1.35, gravityCurve: [[0, 0.22], [1, 1]],
         upAttraction: 0.02, outward: 0.02, flex: 0.87, lengthSegments: 4 }, [
-        sprays(leaf, 'Trailing foliage', 8, 1.55, { widthScale: 1.2, angle: 24, faceUp: 0.25, droop: 0.67, curl: 0.35, flutter: 0.84 }),
-      ]), sprays(leaf, 'Inner leaves', 5, 1.68, { start: 0.43, droop: 0.25 }),
+        sprays(leaf, 'Trailing foliage', 9, 1.6, { widthScale: 1.2, angle: 24, droop: 0.67, curl: 0.35, flutter: 0.84, hang: true }),
+      ]), sprays(leaf, 'Inner leaves', 6, 1.75, { start: 0.43, droop: 0.25, hang: true }),
     ]),
-    sprays(leaf, 'Crown shoots', 12, 1.45, { start: 0.75, droop: 0.32 }),
+    sprays(leaf, 'Crown shoots', 13, 1.5, { start: 0.75, droop: 0.32, hang: true }),
   ]);
 }
 
@@ -176,15 +178,15 @@ function fineCrownWillow() {
         gravityCurve: [[0, 0.12], [0.55, 0.59], [1, 1]], upAttraction: 0.07, outward: 0.12, flex: 0.8, lengthSegments: 4 }, [
         sprays(leaf, 'Pendant sprays', 6, 1.54, { countByLength: false, start: 0.08, widthScale: 1.08, sizeVar: 0.32,
           sizeCurve: [[0, 0.86], [0.45, 1], [1, 0.78]], angle: 34, angleVar: 21,
-          faceUp: 0.38, roll: 53, droop: 0.52, curl: 0.43, twist: 0.34, lengthSegments: 2, flutter: 0.8, cardPuff: 0.23 }),
+          droop: 0.52, curl: 0.43, twist: 0.2, lengthSegments: 2, flutter: 0.8, cardPuff: 0.23, hang: true }),
         sprays(leaf, 'Side shoots', 3, 1.12, { start: 0.20, end: 0.86, tipLeaf: false, phyllotaxy: 'lateral',
-          angle: 64, faceUp: 0.68, droop: 0.28, sizeVar: 0.30, flutter: 0.6, lodPolicy: 'detail' }),
+          angle: 64, droop: 0.28, sizeVar: 0.30, flutter: 0.6, lodPolicy: 'detail', hang: true }),
       ]),
-      sprays(leaf, 'Inner foliage', 8, 1.47, { start: 0.31, angle: 57, faceUp: 0.64, droop: 0.18, widthSegments: 2, fold: 0.30 }),
+      sprays(leaf, 'Inner foliage', 8, 1.5, { start: 0.31, angle: 57, droop: 0.18, hang: true }),
     ]),
     limb('Upper fans', { count: 5, start: 0.74, end: 0.98, length: 0.31, lengthCurve: [[0.74, 1], [1, 0.4]],
       radiusRatio: 0.42, angle: 44, gravity: 0.55, upAttraction: 0.16, gnarl: 0.43, lengthSegments: 3, radialSegments: 3 }, [
-      sprays(leaf, 'Crown sprays', 9, 1.25, { start: 0.14, angle: 49, droop: 0.26, faceUp: 0.53, curl: 0.27, lengthSegments: 2 }),
+      sprays(leaf, 'Crown sprays', 9, 1.3, { start: 0.14, angle: 49, droop: 0.26, curl: 0.27, lengthSegments: 2, hang: true }),
     ]),
   ]);
 }

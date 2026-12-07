@@ -33,8 +33,27 @@ export const lowCard = (material, params) => ({
 export const shellCard = (material, params) => lowCard(material, { faceOut: 0.5, faceUp: 0.8, roll: 38, ...params });
 // The same for the trees one walks under: at LOD0 the card is arched along its length and a cross
 // plane gives the bough depth from its side (6 triangles a card; the lower LODs keep flat quads).
+// No preset uses the cross plane any more: next to level cards it reads as a "+" (see roofCard).
 export const boughCard = (material, params) => shellCard(material, {
   lengthSegments: 2, widthSegments: 1, curl: 0.4, fold: 0, crossPlane: 0.55, ...params,
+});
+
+// Leaf cards laid out as in the Forest Oak, for broadleaved crowns: each lies fairly level and
+// looks up, as leaves spread out under the sky, and is folded along its twig like a flat roof, its
+// two halves sloping down to the sides (4 triangles a card). No upright cross plane: it stands
+// crosswise to a level card and reads as a "+". Fewer, larger cards than flat ones keep the crown
+// full for the same triangles.
+export const roofCard = (material, params) => boughCard(material, {
+  level: 0.7, faceUp: 0.9, faceOut: 0.25, roll: 15, crossPlane: 0, fold: -0.7, deformVar: 0.3,
+  widthSegments: 2, lengthSegments: 1, ...params,
+});
+// The same for boughs that hang (birches, elms, willows) and for columnar crowns: a hanging or
+// upright card cannot look up, so it turns its face out of the crown, all its neighbours alike, and
+// the cards overlap like shingles instead of crossing each other. Flat (2 triangles a card), no
+// cross plane.
+export const shingleCard = (material, params) => shellCard(material, {
+  faceUp: 0.95, faceOut: 0.85, roll: 12, crossPlane: 0, fold: 0, deformVar: 0.3,
+  widthSegments: 1, lengthSegments: 1, ...params,
 });
 
 export const lowBark = (name, params) => makeMaterial('bark', name, { resolution: 512, ...params });
