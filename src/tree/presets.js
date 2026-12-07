@@ -598,7 +598,7 @@ function nordmannFir() {
         },
         children: [{
           type: 'leaves', name: 'Main needle fans',
-          params: bough({ count: 1, start: 0, end: 0.015, size: 4.22, sizeVar: 0.035, sizeCurve: [[0, 1], [1, 1]], scaleToParent: true,
+          params: bough({ count: 1, start: 0, end: 0.015, size: 4.22, sizeVar: 0.035, sizeCurve: [[0, 1], [1, 1]], scaleToParent: true, follow: true,
             widthScale: 1.18, angle: 1, angleVar: 1, roll: 22, droop: 0, curl: -0.16, widthSegments: 1, lodPolicy: 'keep' }),
         }, {
           type: 'leaves', name: 'Forked sprays',
@@ -940,7 +940,7 @@ function forestFir() {
         type: 'branches', name: 'Scaffold whorls',
         params: { ...limbs, count: 72, start: 0.15, end: 1, phyllotaxy: 'whorled', whorlSize: 4, positionJitter: 0.32, rotationJitter: 13 },
         children: [{
-          type: 'leaves', name: 'Layered boughs', params: bough({ size: 5.05, lodPolicy: 'keep' }),
+          type: 'leaves', name: 'Layered boughs', params: bough({ size: 5.05, follow: true, lodPolicy: 'keep' }),
         }, {
           type: 'leaves', name: 'Outer branchlets',
           params: bough({ count: 4, countByLength: true, start: 0.12, end: 0.88, phyllotaxy: 'lateral', rotationJitter: 22,
@@ -950,7 +950,7 @@ function forestFir() {
       }, {
         type: 'branches', name: 'Between whorls',
         params: { ...limbs, count: 17, start: 0.19, end: 0.98, length: 0.19, angle: 77, phyllotaxy: 'spiral', rotationJitter: 27 },
-        children: [{ type: 'leaves', name: 'Short boughs', params: bough({ size: 3.65, roll: 27, lengthSegments: 1 }) }],
+        children: [{ type: 'leaves', name: 'Short boughs', params: bough({ size: 3.65, roll: 27, follow: true }) }],
       }, {
         type: 'leaves', name: 'Leader shoots',
         params: lowCard(needles.id, { count: 15, start: 0.92, size: 0.47, sizeCurve: [[0, 1], [0.93, 1], [1, 0.46]],

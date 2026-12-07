@@ -799,7 +799,10 @@ function buildLeafTemplates(P, aspect, quality, rng) {
 
         const xn = (ix / ws - 0.5) * span; // silhouette-fitted card span
         let x = xn * width;
-        let z = Math.abs(xn) * width * fold * 0.6;
+        // (a card on its branch folds about its axis: with no middle column, its inner columns stay
+        // on the axis, or the fold would lift the whole card off the twig)
+        const inner = P.follow && ws % 2 ? span * 0.5 / ws : 0;
+        let z = (Math.abs(xn) - inner) * width * fold * 0.6;
         // curl along length (positive -> tip bends below the blade)
         // arc with curvature `curl`; the blade offset z rides along the arc normal
         let yy = y, zz = z;
@@ -878,7 +881,9 @@ function meshLeaves(node, parentSpines, b, mat, ctx) {
   const P = node.params;
   const { scale, quality, G } = ctx;
   const layout = leafLayout(mat.params);
-  const templates = buildLeafTemplates(P, layout.aspect, quality, new Rng(hashInts(ctx.treeSeed, hashString(node.id), 99)));
+  // A card that follows its branch takes the branch's bend instead of its own curl.
+  const tplParams = P.follow ? { ...P, curl: 0 } : P;
+  const templates = buildLeafTemplates(tplParams, layout.aspect, quality, new Rng(hashInts(ctx.treeSeed, hashString(node.id), 99)));
   const sizeCurve = bakeCurve(P.sizeCurve);
   const refLength = Math.max(1e-6, ...parentSpines.map((s) => s.length));
   let count = 0;
@@ -934,20 +939,25 @@ function meshLeaves(node, parentSpines, b, mat, ctx) {
       let light = UP;
       if (P.faceOut > 0) light = ctx.crownOut(at.p, clusterN).lerp(UP, 1 - P.faceOut).normalize().clone();
 
-      // facing: blend from "away from the stem" toward the light (the sky, or the outside of the crown)
-      const away = R.clone().addScaledVector(Dv, -R.dot(Dv));
-      const sky = light.clone().addScaledVector(Dv, -light.dot(Dv));
-      if (away.lengthSq() < 1e-6) away.copy(at.N);
-      away.normalize();
-      if (sky.lengthSq() > 1e-6) {
-        sky.normalize();
-        Nv.copy(away).lerp(sky, P.faceUp);
-      } else Nv.copy(away);
-      if (Nv.lengthSq() < 1e-6) Nv.copy(away);
-      Nv.normalize();
-      if (P.roll > 0) Nv.applyAxisAngle(Dv, r.signed() * P.roll * DEG);
-      X.crossVectors(Dv, Nv).normalize();
-      Nv.crossVectors(X, Dv).normalize();
+      // facing: blend from "away from the stem" toward the light (the sky, or the outside of the crown),
+      // about the card's axis D; the roll turns it about that axis
+      const rollAngle = P.roll > 0 ? r.signed() * P.roll * DEG : 0;
+      const face = (D, outX, outN) => {
+        const away = R.clone().addScaledVector(D, -R.dot(D));
+        const sky = light.clone().addScaledVector(D, -light.dot(D));
+        if (away.lengthSq() < 1e-6) away.copy(at.N);
+        away.normalize();
+        if (sky.lengthSq() > 1e-6) {
+          sky.normalize();
+          outN.copy(away).lerp(sky, P.faceUp);
+        } else outN.copy(away);
+        if (outN.lengthSq() < 1e-6) outN.copy(away);
+        outN.normalize();
+        if (rollAngle) outN.applyAxisAngle(D, rollAngle);
+        outX.crossVectors(D, outN).normalize();
+        outN.crossVectors(outX, D).normalize();
+      };
+      face(Dv, X, Nv);
 
       const size0 = Math.max(0.001, P.size * sizeCurve(sp.t) * parentScale * r.vary(1, P.sizeVar) * scale);
       const size = size0 * grow;
@@ -955,6 +965,32 @@ function meshLeaves(node, parentSpines, b, mat, ctx) {
       // grow around the card's middle, not its base, so the crown keeps its silhouette
       pos.addScaledVector(Dv, -size0 * (grow - 1) * 0.5);
       if (sp.tip) pos.addScaledVector(at.T, 0);
+
+      // Follow the branch: the card's length runs along its parent's spine, every row of it on the
+      // wood and turned to the light about the wood's own direction there, so the twig drawn on the
+      // card lies on the branch however the branch bends. The card lies on the wood, not through it,
+      // and reaches well past the wood's end (the needles thin out over the card's last tenth): no
+      // branch reaches out of its needles.
+      let rowFrame = null;
+      if (P.follow && !sp.tip) {
+        const L = parent.length;
+        const s0 = sp.t * L + P.offset * scale - size0 * (grow - 1) * 0.5;
+        const len = Math.max(size, Math.min(size * 1.35, (L - sp.t * L) / 0.88));
+        const rows = new Map();
+        rowFrame = (y) => {
+          let f = rows.get(y);
+          if (f) return f;
+          const s = s0 + y * len;
+          const a = parent.sample(L > 0 ? s / L : 0);
+          if (s < 0) a.p.addScaledVector(a.T, s);
+          else if (s > L) a.p.addScaledVector(a.T, s - L);
+          f = { p: a.p, D: a.T, X: new Vector3(), N: new Vector3() };
+          face(f.D, f.X, f.N);
+          f.p.addScaledVector(f.N, s < L ? a.r : 0);
+          rows.set(y, f);
+          return f;
+        };
+      }
 
       const tpl = templates[r.int(templates.length)];
       const cellIndex = r.int(layout.cells.length);
@@ -968,7 +1004,8 @@ function meshLeaves(node, parentSpines, b, mat, ctx) {
       const flexBase = parent.flexAt(sp.t);
       const flutter = P.flutter;
       const base = b.vertexCount;
-      cardCenter.copy(pos).addScaledVector(Dv, 0.42 * size);
+      if (rowFrame) cardCenter.copy(rowFrame(0.42).p);
+      else cardCenter.copy(pos).addScaledVector(Dv, 0.42 * size);
       // (the lower levels of detail are seen from afar: their cards take more of the crown's normal)
       const nb = Math.min(1, (P.normalBlend ?? 0.55) * ctx.normalGain);
 
@@ -978,16 +1015,20 @@ function meshLeaves(node, parentSpines, b, mat, ctx) {
       const idxCount = crossed ? tpl.idx.length : tpl.plainIdx;
       for (let vi = 0; vi < vertCount; vi++) {
         const v = tpl.verts[vi];
-        wp.copy(pos).addScaledVector(X, v.x * size).addScaledVector(Dv, v.y * size).addScaledVector(Nv, v.z * size);
+        // (a card that follows its branch: the frame of its row; its template is flat along its length)
+        const row = rowFrame ? rowFrame(v.ly) : null;
+        const fX = row ? row.X : X, fD = row ? row.D : Dv, fN = row ? row.N : Nv;
+        if (row) wp.copy(row.p).addScaledVector(fX, v.x * size).addScaledVector(fD, (v.y - v.ly) * size).addScaledVector(fN, v.z * size);
+        else wp.copy(pos).addScaledVector(X, v.x * size).addScaledVector(Dv, v.y * size).addScaledVector(Nv, v.z * size);
         const tn = tpl.nrm[vi], tt = tpl.tan[vi];
-        wn.set(0, 0, 0).addScaledVector(X, tn.x).addScaledVector(Dv, tn.y).addScaledVector(Nv, tn.z).normalize();
-        rawWn.copy(v.cross ? X : Nv); // the flat normal of the plane the vertex lies in
+        wn.set(0, 0, 0).addScaledVector(fX, tn.x).addScaledVector(fD, tn.y).addScaledVector(fN, tn.z).normalize();
+        rawWn.copy(v.cross ? fX : fN); // the flat normal of the plane the vertex lies in
         cardOff.subVectors(wp, cardCenter);
-        wt.set(0, 0, 0).addScaledVector(X, tt.x).addScaledVector(Dv, tt.y).addScaledVector(Nv, tt.z);
+        wt.set(0, 0, 0).addScaledVector(fX, tt.x).addScaledVector(fD, tt.y).addScaledVector(fN, tt.z);
         if (nb > 0) {
           const rx = (v.lx / Math.max(0.1, layout.aspect)) * 2;
           const ry = (v.ly - 0.45) * 2;
-          wn.addScaledVector(wt, rx * 0.36 * nb).addScaledVector(Dv, ry * 0.26 * nb).normalize();
+          wn.addScaledVector(wt, rx * 0.36 * nb).addScaledVector(fD, ry * 0.26 * nb).normalize();
           clusterN.subVectors(wp, clusterCenter);
           if (clusterN.lengthSq() > 1e-6) {
             clusterN.normalize();

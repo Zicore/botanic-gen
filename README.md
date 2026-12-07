@@ -35,6 +35,9 @@ Built with React, React Flow and Three.js.
   onto them rather than along them and neighbouring cards are lit alike. At LOD0 a card can be arched
   along its length and carry a second plane through its axis, which gives the bough depth seen from
   its side or from below. Cards of one bough share their tint: boughs differ, not single cards.
+- Cards that stand for a whole bough follow their branch (Leaves node → *Follow the branch*): the card
+  runs along the branch's bent spine and lies on its wood, and reaches past its tip, so no bare branch
+  sticks out of the needles (Nordmann Fir, Silver Fir).
 - Canopy-normal blending for soft, volumetric foliage shading; normals on the underside of a crown
   turn outward instead of down.
 - Baked sky visibility: the leaf area of all cards goes into a coarse grid, and every vertex stores how
