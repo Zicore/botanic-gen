@@ -543,7 +543,7 @@ function cityOak() {
   });
   const leaf = lowClump('Oak Foliage', {
     shape: 'obovate', width: 0.58, tip: 0.2, lobes: 5, lobeDepth: 0.45, serration: 0, petiole: 0.06, veins: 6, veinAngle: 48,
-    clumpLeafSize: 0.14, colorBase: '#2d521a', colorTip: '#487326', colorVein: '#7c9c48', colorSubsurface: '#9ec238', dryness: 0.12,
+    clumpLeaves: 180, clumpLeafSize: 0.105, colorBase: '#2d521a', colorTip: '#487326', colorVein: '#7c9c48', colorSubsurface: '#9ec238', dryness: 0.12,
   });
   return build('City Oak', [bark, leaf], {
     type: 'tree', id: 'tree', params: { seed: 2404 },
@@ -567,15 +567,9 @@ function cityOak() {
             radiusRatio: 0.5, angle: 62, angleVar: 14, gravity: 0.34, upAttraction: 0.04, outward: 0.22, gnarl: 0.65, gnarlScale: 1.0, collar: 0.28,
             lengthSegments: 3, radialSegments: 3, flex: 0.6,
           },
-          // (a park oak's wide crown of level boughs: a big flat card along every branch, its side
-          // shoots spread to both sides in the same plane)
-          children: [
-            { type: 'leaves', name: 'Canopy clouds', params: twigCard(leaf.id, { start: 0.12, end: 0.14, size: 2.7, faceOut: 0.6, normalBlend: 0.8, cardPuff: 0.58 }) },
-            // (more, smaller side shoots, each a folded roof lying with its branch: none stands as a line)
-            { type: 'leaves', name: 'Side clouds', params: sprigCard(leaf.id, { count: 4, start: 0.15, end: 0.9, size: 1.85, angle: 40, faceOut: 0.6, widthSegments: 2, fold: -0.45, normalBlend: 0.8, cardPuff: 0.58 }) },
-          ],
+          children: [{ type: 'leaves', name: 'Canopy clouds', params: roofCard(leaf.id, { count: 3, size: 2.85, normalBlend: 0.8, cardPuff: 0.58 }) }],
         }, {
-          type: 'leaves', name: 'Inner clouds', params: sprigCard(leaf.id, { count: 3, start: 0.3, end: 0.9, scaleToParent: false, size: 2.0, angle: 40, faceOut: 0.6, widthSegments: 2, fold: -0.45, normalBlend: 0.8, cardPuff: 0.58 }),
+          type: 'leaves', name: 'Inner clouds', params: roofCard(leaf.id, { count: 2, start: 0.3, size: 2.7, tipLeaf: false, normalBlend: 0.8, cardPuff: 0.58 }),
         }, {
           // (each bough's own tip carries a card: no bough ends bare beyond its branches)
           type: 'leaves', name: 'Bough ends', params: twigCard(leaf.id, { start: 0.55, end: 0.57, size: 2.8, faceOut: 0.6, normalBlend: 0.8, cardPuff: 0.58 }),
@@ -587,10 +581,7 @@ function cityOak() {
           radiusRatio: 0.5, angle: 58, angleVar: 10, gravity: 0.24, upAttraction: 0.1, outward: 0.18, gnarl: 0.55, gnarlScale: 0.6, collar: 0.5,
           lengthSegments: 4, radialSegments: 4, flex: 0.45,
         },
-        children: [
-          { type: 'leaves', name: 'Upper dome', params: twigCard(leaf.id, { start: 0.2, end: 0.22, size: 2.5, faceOut: 0.6, normalBlend: 0.82, cardPuff: 0.58 }) },
-          { type: 'leaves', name: 'Upper side clouds', params: sprigCard(leaf.id, { count: 4, start: 0.2, end: 0.85, size: 1.7, angle: 40, faceOut: 0.6, widthSegments: 2, fold: -0.45, normalBlend: 0.82, cardPuff: 0.58 }) },
-        ],
+        children: [{ type: 'leaves', name: 'Upper dome', params: roofCard(leaf.id, { count: 3, start: 0.2, size: 2.75, normalBlend: 0.82, cardPuff: 0.58 }) }],
       }],
     }],
   });
@@ -851,15 +842,15 @@ function citySapling() {
           radiusRatio: 0.5, angle: 52, angleVar: 10, gravity: 0.2, upAttraction: 0.2, gnarl: 0.3, gnarlScale: 1.5, collar: 0.2,
           lengthSegments: 3, radialSegments: 3, flex: 0.8,
         },
-        // A young tree's few branches each carry their leaves along their whole length: a card
-        // on the branch and two side shoots, one leafy spray a branch.
+        // A young tree's few branches each carry their leaves along their whole length: one
+        // card on the branch, one leafy spray a branch. (Side shoots off these rising branches
+        // stood steep and read as strips seen from the side.)
         children: [
-          { type: 'leaves', name: 'Branch foliage', params: twigCard(leaf.id, { size: 1.25 }) },
-          { type: 'leaves', name: 'Side shoots', params: sprigCard(leaf.id, { count: 2, size: 0.75 }) },
+          { type: 'leaves', name: 'Branch foliage', params: twigCard(leaf.id, { size: 1.45 }) },
         ],
       }, {
         // (the leader ends in a tuft of shoots round its tip, facing out)
-        type: 'leaves', name: 'Leader shoots', params: sprigCard(leaf.id, { count: 3, start: 0.84, end: 0.97, phyllotaxy: 'spiral', scaleToParent: false, tipLeaf: true, size: 0.7, angle: 35, faceOut: 0.8 }),
+        type: 'leaves', name: 'Leader shoots', params: sprigCard(leaf.id, { count: 3, start: 0.84, end: 0.97, phyllotaxy: 'spiral', scaleToParent: false, tipLeaf: true, size: 0.7, angle: 60, faceOut: 0.8, widthSegments: 2, fold: -0.45 }),
       }],
     }],
   });
