@@ -1,7 +1,7 @@
 // Temperate woodland, wetland and disturbance variants for Cataclysm.
 // Each function returns a fresh, editable graph and a local material library.
 import { makeMaterial } from './document.js';
-import { build, lowBark, lowCard, lowClump, roofCard, shingleCard } from './presetUtils.js';
+import { build, lowBark, lowCard, lowClump, twigCard, sprigCard } from './presetUtils.js';
 
 function tree(name, seed, bark, leaf, stem, children) {
   return build(name, leaf ? [bark, leaf] : [bark], {
@@ -30,12 +30,16 @@ function forks(name, params, children = []) {
 
 function sprays(leaf, name, count, size, params = {}) {
   const shared = { count, size, sizeVar: 0.22, cardPuff: 0.38, normalBlend: 0.72 };
-  // Needle tufts keep plain cards. Leafy boughs are laid out as in the Forest Oak: roof-folded
-  // cards that lie level and look up, no cross planes. Hanging boughs (hang: true) turn their
-  // faces out of the crown instead, so their curtains overlap rather than cross.
+  // Needle tufts keep plain cards. Leafy shoots start on their branch and leave it to the side,
+  // turned to the light (sprigCard); hanging species let them droop and face out of the crown.
   if (leaf.params.kind === 'fir') return { type: 'leaves', name, params: lowCard(leaf.id, { ...shared, roll: 50, ...params }) };
-  const { hang, ...rest } = params;
-  return { type: 'leaves', name, params: (hang ? shingleCard : roofCard)(leaf.id, { ...shared, ...rest }) };
+  return { type: 'leaves', name, params: sprigCard(leaf.id, { ...shared, start: 0.2, end: 1, scaleToParent: false, ...params }) };
+}
+
+// The leafy end of a branch: one card along it from `start` past its tip that bends with it
+// (twigCard), so the branch carries its leaves and never ends bare.
+function bough(leaf, name, size, params = {}) {
+  return { type: 'leaves', name, params: twigCard(leaf.id, { size, cardPuff: 0.38, normalBlend: 0.72, ...params }) };
 }
 
 function foliage(name, params) {
@@ -72,10 +76,15 @@ function tulipPoplar() {
   return tree('Tulip Poplar', 6102, bark, leaf, { length: 22, radius: 0.45, tilt: 1, gnarl: 0.07, flare: 0.65 }, [
     limb('Ascending scaffolds', { count: 14, start: 0.44, end: 0.97, length: 0.36, lengthCurve: [[0.44, 0.91], [0.62, 1], [1, 0.25]],
       radiusRatio: 0.48, angle: 46, upAttraction: 0.38, gravity: 0.12, gnarl: 0.25 }, [
-      forks('Crown forks', { count: 7, angle: 60, upAttraction: 0.1, gravity: 0.22, phyllotaxy: 'lateral' }, [sprays(leaf, 'Outer leaves', 6, 2.4, { start: 0.06 })]),
-      sprays(leaf, 'Inner canopy', 4, 2.75),
+      // (a tall crown of ascending limbs whose forks spread their leaves wide and flat: a big card
+      // along each fork's outer part and side shoots off it)
+      forks('Crown forks', { count: 7, angle: 52, upAttraction: 0.22, gravity: 0.16 }, [
+        bough(leaf, 'Fork foliage', 2.7, { start: 0.28, end: 0.3 }),
+        sprays(leaf, 'Outer leaves', 5, 2.0, { phyllotaxy: 'lateral', start: 0.15, end: 0.85 }),
+      ]),
+      sprays(leaf, 'Inner canopy', 5, 2.3, { start: 0.4, end: 0.95 }),
     ]),
-    sprays(leaf, 'Top foliage', 7, 2.2, { start: 0.84 }),
+    sprays(leaf, 'Top foliage', 8, 2.1, { start: 0.86, end: 0.99, phyllotaxy: 'spiral', angle: 40, faceOut: 0.6, tipLeaf: true }),
   ]);
 }
 
@@ -87,13 +96,18 @@ function swampOak() {
   return tree('Swamp White Oak', 6103, bark, leaf, { length: 10.5, radius: 0.66, tilt: 6, gnarl: 0.43, flare: 1.05, radialSegments: 9 }, [
     limb('Spreading limbs', { count: 8, start: 0.26, end: 0.92, length: 0.72, lengthCurve: [[0.26, 1], [0.58, 0.95], [1, 0.53]],
       angle: 72, angleCurve: [[0.26, 1.14], [1, 0.63]], gnarl: 0.7, radiusRatio: 0.65, collar: 0.8, radialSegments: 5, lengthSegments: 6 }, [
-      forks('Crooked forks', { count: 7, length: 0.54, gnarl: 0.72, angle: 62, upAttraction: 0.08, gravity: 0.3, phyllotaxy: 'lateral' }, [
-        forks('Outer twigs', { count: 2, start: 0.48, length: 0.46, angle: 58, upAttraction: 0.05, gravity: 0.3, lengthSegments: 2 }, [sprays(leaf, 'Leaf clusters', 3, 2.1)]),
-        sprays(leaf, 'Fork foliage', 4, 2.4),
+      // (an oak's crooked forks spread wide and nearly level; each twig and the fork's own end carry
+      // a flat leafy card along them, a side shoot between)
+      forks('Crooked forks', { count: 7, length: 0.54, gnarl: 0.72, angle: 60, upAttraction: 0.1, gravity: 0.28, phyllotaxy: 'lateral' }, [
+        forks('Outer twigs', { count: 2, start: 0.48, length: 0.46, angle: 52, upAttraction: 0.08, gravity: 0.28, lengthSegments: 2 }, [
+          bough(leaf, 'Twig foliage', 2.1, { start: 0.1, end: 0.12 }),
+        ]),
+        bough(leaf, 'Fork foliage', 2.6, { start: 0.42, end: 0.44 }),
+        sprays(leaf, 'Side shoots', 4, 1.9, { phyllotaxy: 'lateral', start: 0.12, end: 0.5 }),
       ]),
-      sprays(leaf, 'Inner canopy', 3, 2.55, { start: 0.45 }),
+      sprays(leaf, 'Inner canopy', 4, 2.3, { start: 0.35, end: 0.9 }),
     ]),
-    sprays(leaf, 'Crown top', 5, 2.25, { start: 0.82 }),
+    sprays(leaf, 'Crown top', 7, 2.1, { start: 0.84, end: 0.99, phyllotaxy: 'spiral', angle: 45, tipLeaf: true }),
   ]);
 }
 
@@ -104,11 +118,14 @@ function redMaple() {
     clumpLeaves: 145, colorBase: '#81382b', colorTip: '#cc6335', colorVein: '#ad6638', colorSubsurface: '#e78c41', colorVariation: 0.6 });
   return tree('Autumn Red Maple', 6104, bark, leaf, { length: 11.6, radius: 0.32, tilt: 3 }, [
     limb('Low crown forks', { count: 10, start: 0.24, end: 0.93, length: 0.52, angle: 52, upAttraction: 0.46, radiusRatio: 0.57 }, [
-      forks('Paired branches', { count: 7, phyllotaxy: 'opposite', length: 0.49, angle: 58, upAttraction: 0.1, gravity: 0.26 }, [
-        sprays(leaf, 'Dense leaf clusters', 6, 1.8, { start: 0.06, droop: 0.08 }),
-      ]), sprays(leaf, 'Inner foliage', 5, 2.2),
+      // (a maple's dense rounded crown: every paired branch leafy along its length, a card on it and
+      // side shoots, the crown's top a tuft round the leader)
+      forks('Paired branches', { count: 7, phyllotaxy: 'opposite', length: 0.49, angle: 55, upAttraction: 0.12, gravity: 0.22 }, [
+        bough(leaf, 'Branch foliage', 2.1, { start: 0.2, end: 0.22 }),
+        sprays(leaf, 'Side shoots', 2, 1.6, { phyllotaxy: 'lateral', start: 0.3, end: 0.8 }),
+      ]), sprays(leaf, 'Inner foliage', 4, 2.0, { start: 0.3, end: 0.95 }),
     ]),
-    sprays(leaf, 'Crown foliage', 7, 2.0, { start: 0.75 }),
+    sprays(leaf, 'Crown foliage', 6, 1.9, { start: 0.8, end: 0.99, phyllotaxy: 'spiral', angle: 40, faceOut: 0.6, tipLeaf: true }),
   ]);
 }
 
@@ -120,10 +137,13 @@ function americanElm() {
     limb('Vase limbs', { count: 9, start: 0.37, end: 0.79, length: 0.85, lengthCurve: [[0, 1], [1, 0.78]], radiusRatio: 0.67,
       angle: 36, gravity: 0.79, gravityCurve: [[0, 0], [0.45, 0.16], [1, 1]], outward: 0.69, upAttraction: 0.09, lengthSegments: 7, radialSegments: 5 }, [
       forks('Arching fans', { count: 8, length: 0.41, start: 0.33, phyllotaxy: 'lateral', angle: 50, upAttraction: 0.12, gravity: 0.64 }, [
-        sprays(leaf, 'Pendant leaves', 8, 1.9, { start: 0.10, droop: 0.42, curl: 0.3, hang: true }),
-      ]), sprays(leaf, 'Crown mantle', 5, 2.3, { start: 0.55 }),
+        // (the vase's arching fans carry their leaves along the arch and let them hang at its end:
+        // a card bending with each fan, pendant shoots off it, all facing out of the crown)
+        bough(leaf, 'Fan foliage', 2.4, { start: 0.3, end: 0.32, widthScale: 0.8, lengthSegments: 2, widthSegments: 1, fold: 0, faceOut: 0.6 }),
+        sprays(leaf, 'Pendant leaves', 4, 1.7, { start: 0.1, end: 0.8, droop: 0.4, curl: 0.25, faceOut: 0.7 }),
+      ]), sprays(leaf, 'Crown mantle', 3, 2.0, { start: 0.55, end: 0.95, faceOut: 0.6 }),
     ]),
-    sprays(leaf, 'Crown center', 5, 1.95, { start: 0.85 }),
+    sprays(leaf, 'Crown center', 4, 1.7, { start: 0.85, end: 0.99, phyllotaxy: 'spiral', angle: 40, faceOut: 0.7, tipLeaf: true }),
   ]);
 }
 
@@ -136,8 +156,10 @@ function riverBirch() {
     tilt: 5, gnarl: 0.24, flare: 0.34, flareLobes: 0, radialSegments: 6 }, [
     limb('Fine lateral branches', { count: 13, start: 0.36, end: 0.995, length: 0.29, lengthCurve: [[0.36, 0.95], [0.6, 1], [1, 0.18]],
       angle: 49, gravity: 0.51, upAttraction: 0.16, gnarl: 0.32, radiusRatio: 0.36, lengthSegments: 3, radialSegments: 3 }, [
-      sprays(leaf, 'Airy leaf sprays', 10, 1.45, { droop: 0.28, hang: true }),
-    ]), sprays(leaf, 'Stem tips', 4, 1.35, { start: 0.88, angle: 32 }),
+      // (fine branches whose outer part hangs: a card bending with it, small drooping shoots off it)
+      bough(leaf, 'Branch foliage', 1.7, { start: 0.35, end: 0.37, widthScale: 0.65, lengthSegments: 2, widthSegments: 1, fold: 0, faceOut: 0.7 }),
+      sprays(leaf, 'Airy leaf sprays', 8, 1.25, { start: 0.15, end: 0.9, droop: 0.35, curl: 0.2, faceOut: 0.7 }),
+    ]), sprays(leaf, 'Stem tips', 4, 1.3, { start: 0.88, end: 0.99, phyllotaxy: 'spiral', angle: 30, faceOut: 0.7, tipLeaf: true }),
   ]);
 }
 
@@ -155,10 +177,12 @@ function blackWillow() {
       gnarl: 0.54, outward: 0.33, lengthSegments: 6, radialSegments: 5 }, [
       forks('Slender switches', { count: 9, length: 0.55, angle: 50, gravity: 1.35, gravityCurve: [[0, 0.22], [1, 1]],
         upAttraction: 0.02, outward: 0.02, flex: 0.87, lengthSegments: 4 }, [
-        sprays(leaf, 'Trailing foliage', 9, 1.6, { widthScale: 1.2, angle: 24, droop: 0.67, curl: 0.35, flutter: 0.84, hang: true }),
-      ]), sprays(leaf, 'Inner leaves', 6, 1.75, { start: 0.43, droop: 0.25, hang: true }),
+        // (the switches hang: a card along each that hangs with it, trailing shoots off it, facing out)
+        bough(leaf, 'Switch foliage', 2.6, { start: 0.15, end: 0.17, lengthSegments: 3, widthSegments: 1, fold: 0, faceOut: 0.8, flutter: 0.84 }),
+        sprays(leaf, 'Trailing foliage', 6, 1.5, { widthScale: 1.1, start: 0.12, end: 0.95, angle: 30, droop: 0.6, curl: 0.3, faceOut: 0.8, flutter: 0.84 }),
+      ]), sprays(leaf, 'Inner leaves', 4, 1.6, { start: 0.43, end: 0.95, droop: 0.25, faceOut: 0.7 }),
     ]),
-    sprays(leaf, 'Crown shoots', 13, 1.5, { start: 0.75, droop: 0.32, hang: true }),
+    sprays(leaf, 'Crown shoots', 8, 1.4, { start: 0.8, end: 0.99, phyllotaxy: 'spiral', tipLeaf: true, angle: 35, droop: 0.3, faceOut: 0.7 }),
   ]);
 }
 
@@ -176,17 +200,18 @@ function fineCrownWillow() {
       outward: 0.31, upAttraction: 0.32, gnarl: 0.49, lengthSegments: 6, radialSegments: 5 }, [
       forks('Arching switches', { count: 6, countByLength: false, length: 0.54, start: 0.18, angle: 54, lengthVar: 0.18, gravity: 1.25,
         gravityCurve: [[0, 0.12], [0.55, 0.59], [1, 1]], upAttraction: 0.07, outward: 0.12, flex: 0.8, lengthSegments: 4 }, [
-        sprays(leaf, 'Pendant sprays', 6, 1.54, { countByLength: false, start: 0.08, widthScale: 1.08, sizeVar: 0.32,
-          sizeCurve: [[0, 0.86], [0.45, 1], [1, 0.78]], angle: 34, angleVar: 21,
-          droop: 0.52, curl: 0.43, twist: 0.2, lengthSegments: 2, flutter: 0.8, cardPuff: 0.23, hang: true }),
-        sprays(leaf, 'Side shoots', 3, 1.12, { start: 0.20, end: 0.86, tipLeaf: false, phyllotaxy: 'lateral',
-          angle: 64, droop: 0.28, sizeVar: 0.30, flutter: 0.6, lodPolicy: 'detail', hang: true }),
+        // (arching switches hang their leaves along the arch: a card bending with each, pendant
+        // sprays off it, all facing out of the crown like a curtain)
+        bough(leaf, 'Switch foliage', 2.5, { start: 0.2, end: 0.22, lengthSegments: 3, widthSegments: 1, fold: 0, faceOut: 0.8, flutter: 0.8 }),
+        sprays(leaf, 'Pendant sprays', 5, 1.45, { countByLength: false, start: 0.12, end: 0.95, widthScale: 1.08, sizeVar: 0.32,
+          angle: 34, angleVar: 15, droop: 0.5, curl: 0.35, lengthSegments: 2, flutter: 0.8, cardPuff: 0.23, faceOut: 0.8 }),
       ]),
-      sprays(leaf, 'Inner foliage', 8, 1.5, { start: 0.31, angle: 57, droop: 0.18, hang: true }),
+      sprays(leaf, 'Inner foliage', 5, 1.45, { start: 0.35, end: 0.95, angle: 50, droop: 0.18, faceOut: 0.7 }),
     ]),
     limb('Upper fans', { count: 5, start: 0.74, end: 0.98, length: 0.31, lengthCurve: [[0.74, 1], [1, 0.4]],
       radiusRatio: 0.42, angle: 44, gravity: 0.55, upAttraction: 0.16, gnarl: 0.43, lengthSegments: 3, radialSegments: 3 }, [
-      sprays(leaf, 'Crown sprays', 9, 1.3, { start: 0.14, angle: 49, droop: 0.26, curl: 0.27, lengthSegments: 2, hang: true }),
+      bough(leaf, 'Fan foliage', 1.5, { start: 0.2, end: 0.22, lengthSegments: 2, widthSegments: 1, fold: 0, faceOut: 0.7 }),
+      sprays(leaf, 'Crown sprays', 5, 1.2, { start: 0.2, end: 0.95, angle: 45, droop: 0.26, curl: 0.25, faceOut: 0.7 }),
     ]),
   ]);
 }

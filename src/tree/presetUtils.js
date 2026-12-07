@@ -38,22 +38,38 @@ export const boughCard = (material, params) => shellCard(material, {
   lengthSegments: 2, widthSegments: 1, curl: 0.4, fold: 0, crossPlane: 0.55, ...params,
 });
 
-// Leaf cards laid out as in the Forest Oak, for broadleaved crowns: each lies fairly level and
-// looks up, as leaves spread out under the sky, and is folded along its twig like a flat roof, its
-// two halves sloping down to the sides (4 triangles a card). No upright cross plane: it stands
-// crosswise to a level card and reads as a "+". Fewer, larger cards than flat ones keep the crown
-// full for the same triangles.
+// The Forest Oak's cards: each lies fairly level and looks up, folded along its twig like a flat
+// roof (4 triangles a card), no upright cross plane. 'Lie level' turns a card away from its twig,
+// so this suits only boughs that spread level themselves, as the oak's do; on rising twigs the
+// cards would float off them as boards. Other broadleaves use twigCard and sprigCard.
 export const roofCard = (material, params) => boughCard(material, {
   level: 0.7, faceUp: 0.9, faceOut: 0.25, roll: 15, crossPlane: 0, fold: -0.7, deformVar: 0.3,
   widthSegments: 2, lengthSegments: 1, ...params,
 });
-// The same for boughs that hang (birches, elms, willows) and for columnar crowns: a hanging or
-// upright card cannot look up, so it turns its face out of the crown, all its neighbours alike, and
-// the cards overlap like shingles instead of crossing each other. Flat (2 triangles a card), no
-// cross plane.
+// For columnar crowns: an upright card cannot look up, so it turns its face out of the column,
+// all its neighbours alike, and the cards overlap like shingles instead of crossing each other.
+// Flat (2 triangles a card), no cross plane.
 export const shingleCard = (material, params) => shellCard(material, {
   faceUp: 0.95, faceOut: 0.85, roll: 12, crossPlane: 0, fold: 0, deformVar: 0.3,
   widthSegments: 1, lengthSegments: 1, ...params,
+});
+
+// Foliage that sits on its wood, as in the bough cards of good game trees: one card per branch
+// runs along it from its foot past its tip and bends with it (follow), the twig painted on the
+// card lying on the branch. The card's ridge is the branch and its halves slope down to both
+// sides (a flat roof, fold < 0); it turns its face to the sky and, at the crown's rim, out of the
+// crown (faceOut). No branch ends bare and no card floats free of its twig.
+export const twigCard = (material, params) => lowCard(material, {
+  count: 1, countByLength: false, start: 0, end: 0.02, tipLeaf: false, scaleToParent: true, follow: true,
+  angle: 0, angleVar: 0, faceUp: 0.9, faceOut: 0.45, roll: 10, fold: -0.45, deformVar: 0.25, curl: 0, twist: 0, droop: 0,
+  sizeVar: 0.1, widthSegments: 2, lengthSegments: 1, lodPolicy: 'keep', ...params,
+});
+// Side shoots of such a bough: a few smaller cards leave the branch to both sides in the plane it
+// forks in (lateral), each a shoot of its own starting on the wood, so the bough is one flat spray.
+export const sprigCard = (material, params) => lowCard(material, {
+  start: 0.25, end: 0.85, phyllotaxy: 'lateral', rotationJitter: 18, tipLeaf: false, scaleToParent: true,
+  angle: 45, angleVar: 10, faceUp: 0.9, faceOut: 0.45, roll: 12, fold: -0.35, droop: 0.04, curl: 0.12, twist: 0.05,
+  sizeVar: 0.2, widthSegments: 1, lengthSegments: 1, ...params,
 });
 
 export const lowBark = (name, params) => makeMaterial('bark', name, { resolution: 512, ...params });
