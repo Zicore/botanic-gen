@@ -217,6 +217,7 @@ export const NODE_TYPES = {
           a('angleVar', 'Angle variation', 15, 0, 90),
           f('faceUp', 'Face sky', 0.55, 0, 1, 0.01),
           f('faceOut', 'Face out of the crown', 0, 0, 1, 0.01, { hint: 'What "Face sky" turns the cards to: 0 the sky, 1 the outside of the crown, as leaves turn to the light. From outside one then looks onto the cards, not along them.' }),
+          f('level', 'Lie level', 0, 0, 1, 0.01, { hint: 'Bends the cards toward the horizontal, as the leaves of a crown spread out under the sky. Only a card that lies level can face up: with "Face sky" the leaves then look up, not every way.' }),
           a('roll', 'Roll variation', 30, 0, 180),
           f('droop', 'Droop', 0.15, -1, 1, 0.01),
           f('offset', 'Petiole offset (m)', 0, 0, 0.5, 0.005),

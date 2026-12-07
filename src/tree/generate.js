@@ -917,6 +917,14 @@ function meshLeaves(node, parentSpines, b, mat, ctx) {
       const R = at.N.clone().multiplyScalar(Math.cos(sp.phi)).addScaledVector(at.B, Math.sin(sp.phi));
       const theta = ((sp.tip ? P.angle * 0.25 : P.angle) + r.signed() * P.angleVar) * DEG;
       Dv.copy(at.T).multiplyScalar(Math.cos(theta)).addScaledVector(R, Math.sin(theta));
+      // Lie level: the card's long axis bends toward the horizontal, keeping where it points, as
+      // the leaves of a real crown spread their blades out under the sky. Only a card that lies
+      // fairly level can turn its face up: its face is always at right angles to its axis.
+      if (P.level > 0) {
+        if (Dv.x * Dv.x + Dv.z * Dv.z < 1e-4) Dv.set(R.x, Dv.y, R.z);
+        Dv.y *= 1 - P.level * r.range(0.8, 1);
+        Dv.normalize();
+      }
       if (P.droop) Dv.addScaledVector(DOWN, P.droop * r.range(0.6, 1.2));
       Dv.normalize();
 

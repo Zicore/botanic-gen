@@ -857,7 +857,11 @@ function forestOak() {
     clumpLeaves: 150, clumpLeafSize: 0.1, clumpWidth: 0.95, colorBase: '#2a4d19', colorTip: '#466f25', colorVein: '#7c9c48',
     colorSubsurface: '#9ec238', colorVariation: 0.45, dryness: 0.1,
   });
-  const card = (params) => boughCard(leaf.id, { normalBlend: 0.75, cardPuff: 0.5, ...params });
+  // (the cards lie fairly level and look up, as an oak's leaves spread out under the sky: from
+  // above one sees their faces, from the side the boughs' layers and their cross planes)
+  const card = (params) => boughCard(leaf.id, {
+    normalBlend: 0.75, cardPuff: 0.5, level: 0.7, faceUp: 0.9, faceOut: 0.25, roll: 15, ...params,
+  });
   return build('Forest Oak', [bark, leaf], {
     type: 'tree', id: 'tree', params: { seed: 3404 },
     children: [{
@@ -891,7 +895,7 @@ function forestOak() {
           radiusRatio: 0.5, angle: 36, angleVar: 10, gravity: 0.16, upAttraction: 0.3, outward: 0.18, gnarl: 0.5, gnarlScale: 0.6, collar: 0.5,
           lengthSegments: 4, radialSegments: 4, flex: 0.45,
         },
-        children: [{ type: 'leaves', name: 'Upper crown', params: card({ count: 8, start: 0.2, size: 1.4, faceUp: 0.68 }) }],
+        children: [{ type: 'leaves', name: 'Upper crown', params: card({ count: 8, start: 0.2, size: 1.4 }) }],
       }],
     }],
   });
