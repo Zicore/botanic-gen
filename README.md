@@ -48,7 +48,9 @@ Built with React, React Flow and Three.js.
 
 ### Procedural textures (GPU-baked, seamless)
 - **Bark**: furrowed (oak), plated (pine/spruce), smooth (beech), papery (birch), fibrous (palm) —
-  albedo, normal and ORM maps.
+  albedo, normal and ORM maps. The same relief drives the colour of the ridges, their normals
+  and the occlusion inside the cracks. On trunks, *Warp* also turns the grain slightly as it
+  climbs to break up vertical repeats, except on fibrous bark.
 - **Foliage**: single leaves (ovate, elliptic, lanceolate, obovate, cordate, deltoid; lobes, serration,
   veins), **twig clusters** (many overlapping leaves with inter-leaf shadowing — the card type real-time
   trees are built from), **foliage clumps** for low-poly crowns, needle sprays, palm fronds and grass blades — albedo+alpha, normal, ORM and
@@ -56,8 +58,10 @@ Built with React, React Flow and Three.js.
   midrib in the normal map (Leaf material → *Leaf tilt*), so a flat card is lit leaf by leaf. Foliage
   clumps are leafy boughs: a leader with forking side shoots, lighter young leaves at the tips, and
   below them a closed layer of older, shaded leaves (*Fill*), so a card is a mass of leaves with a
-  notched rim and not a lace one sees through. The roughness map of cards that stand for many leaves
-  is raised: single leaves may be glossy, a bough seen from some way off is not.
+  notched rim. Each shoot has a shared curve and colour gradient. Fresh tips catch more light
+  than the rougher, sheltered growth below. Individual needles carry their own tilt even when
+  only a couple of texels wide. The roughness map also accounts for the many different angles
+  of leaves on a single card, keeping broad highlights off distant crowns.
 
 ![Materials](public/screenshots/materials.jpg)
 
@@ -167,10 +171,12 @@ The leafy trees use two draw calls per mesh LOD. The snag uses one.
 | `UV2.x` | branch flexibility, 0 (trunk) → 1 (outer twigs) |
 | `UV2.y` | leaf flutter weight, 0 (stem) → 1 (leaf tip) |
 
-An engine that reads the glTF without the Godot shaders (Caldera does) gets everything that makes the
-foliage: the cards and how they lie, the canopy normals, the baked sky visibility in `COLOR.rgb`, the
-leaf textures with their normal and ORM maps (leaves name the ORM map as their occlusion texture too).
-The Godot shaders add wind, cards turned toward the camera and their own leaf lighting.
+Caldera reads the package glTF directly. It uses the mean of `COLOR.rgb` for sky visibility,
+`TEXCOORD_1.x` for wind and the albedo, normal and ORM maps for bark and leaves. It replaces
+leaf vertex normals with radial crown normals, adding the card face and texture relief up close.
+The shoot colours are baked into albedo so they survive at a distance and in transmitted light.
+Cataclysm supplies its own per-species colour multipliers and transmission colour. Changes to
+the separate translucency texture affect Botanica and the Godot shader only.
 
 ## Getting started
 

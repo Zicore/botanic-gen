@@ -18,65 +18,55 @@ struct Bark { float h; float crack; float cell; float patchy; };
 // period with square cells in world space (the tile is uAspect times taller than wide)
 ivec2 isoPeriod(int k) { return ivec2(k, max(1, int(float(k) * uAspect + 0.5))); }
 
+#if STYLE == 0 || STYLE == 1
+// Measuring from the seams between warped strips keeps fissures narrow
+// even on flat parts of the noise field. Smaller flakes split off the ridges.
+Bark bark_scales(vec2 uv, ivec2 P) {
+  vec2 flow = vec2(pfbm(uv, ivec2(max(2, P.x / 3), P.y), 4, uSeed + 11U),
+                   pfbm(uv, ivec2(P.x, P.y * 2), 4, uSeed + 12U));
+  float chip = pfbm(uv, isoPeriod(P.x * 3), 4, uSeed + 77U);
+  vec2 p = uv + (uWarp * flow * vec2(1.8, 0.65) + chip * uDetail * vec2(0.18, 0.09)) / vec2(P);
+  vec4 strip = pvoronoi(p * vec2(P), P, uSeed, 1.0);
+  vec4 flake = pvoronoi(p * vec2(P * 2) + flow * 0.4, P * 2, uSeed + 5U, 1.0);
+  float grain = pfbm(p, P * ivec2(7, 4), 3, uSeed + 3U);
+  float weather = pfbm(uv, P * 2, 3, uSeed + 15U);
+  float w = mix(0.055, 0.29, uCrackWidth) * clamp(1.0 + 1.3 * weather + 0.55 * chip, 0.45, 1.8);
+  float split = (1.0 - smoothstep(0.0, w, strip.x)) * smoothstep(-0.4, 0.07, weather);
+  float seam = (1.0 - smoothstep(0.0, w * 0.85, flake.x)) * smoothstep(-0.2, 0.35, grain - weather);
+  float fissure = max(split, 0.65 * seam);
+  float shoulder = smoothstep(0.0, 0.33, strip.x);
+  float top = 0.49 + 0.13 * strip.y + 0.07 * flake.y + 0.1 * weather;
 #if STYLE == 0
-// Oak / ash: long braided vertical ridges, deep fissures, ridges broken into blocks.
-// Fissures are the zero-isolines of a vertically stretched noise field: long meandering lines
-// that approach and part again, which reads as the braided network of real oak bark.
-Bark bark_braided(vec2 uv, ivec2 P) {
-  float wx = pfbm(uv, ivec2(max(2, P.x / 2), max(2, P.y * 2)), 3, uSeed + 11U);
-  vec2 p = uv + vec2(wx * uWarp * 0.9 / float(P.x), 0.0);
-  float w = mix(0.025, 0.13, uCrackWidth);
-  float n1 = pfbm(p, P, 4, uSeed);
-  float n2 = pfbm(p + vec2(0.37, 0.11), ivec2(max(1, P.x / 2), max(1, P.y / 2)), 4, uSeed + 7U);
-  float f1 = 1.0 - smoothstep(w * 0.55, w, abs(n1));
-  float f2 = 1.0 - smoothstep(w * 0.45, w * 0.8, abs(n2));
-  float fissure = max(f1, f2 * 0.85);
-  // rounded ridge shoulders: height grows with distance from the nearest fissure line
-  float shoulder = smoothstep(w, w * 3.2, min(abs(n1), abs(n2) * 1.4));
-  // short horizontal breaks: zero-isolines of a horizontally stretched field, only on some ridges
-  float m = pfbm(p, ivec2(max(1, P.x / 3), P.y * 7), 3, uSeed + 5U);
-  float seg = smoothstep(0.0, 0.25, pnoise(p * vec2(float(P.x), float(P.y * 3)), ivec2(P.x, P.y * 3), uSeed + 9U));
-  float hb = (1.0 - smoothstep(0.02, 0.06, abs(m))) * seg;
-  // crumbly, isotropic surface detail
-  float crumb = pfbm(uv, isoPeriod(P.x * 3), 4, uSeed + 77U);
-  float flake = pfbm(uv, isoPeriod(P.x * 9), 3, uSeed + 78U);
-  float top = 0.56 + 0.22 * shoulder + 0.1 * m + crumb * 0.18 * uDetail + flake * 0.09 * uDetail;
-  top *= 1.0 - 0.5 * hb * uDepth;
-  float floorH = (1.0 - uDepth) * 0.5 + 0.06 * crumb;
-  float h = mix(top, floorH, fissure);
-  float lichen = smoothstep(0.3, 0.6, pfbm(uv, isoPeriod(5), 5, uSeed + 81U)) * smoothstep(0.4, 0.8, flake * 0.5 + 0.5);
-  return Bark(clamp(h, 0.0, 1.0), max(fissure, hb * 0.6), 0.5 + 0.5 * m, lichen * (1.0 - fissure));
-}
+  // Long ridges with splinters running with the grain and short cross breaks.
+  float crossGrain = pfbm(p, P * ivec2(1, 10), 3, uSeed + 7U);
+  float breaks = smoothstep(0.2, 0.4, crossGrain) * smoothstep(-0.15, 0.22, chip);
+  float splinters = smoothstep(0.2, 0.38, grain - 0.35 * chip) * uDetail;
+  fissure = max(fissure, 0.65 * max(breaks, splinters));
+  top += 0.15 * shoulder + uDetail * (0.23 * grain + 0.17 * chip);
+#else
+  // Plates peel away from the trunk at one end. Keep the cuts between them fine.
+  top += 0.09 * shoulder + strip.w * 0.17 + flake.w * 0.11 + uDetail * (0.12 * grain + 0.22 * chip);
 #endif
-
-#if STYLE == 1 || STYLE == 3
-Bark bark_furrowed(vec2 uv, ivec2 P, float flaky) {
-  vec2 w = vec2(pfbm(uv, ivec2(3, 2), 4, uSeed + 11U), pfbm(uv, ivec2(3, 2), 4, uSeed + 37U));
-  vec2 x = uv * vec2(P) + uWarp * 0.9 * w;
-  vec4 v = pvoronoi(x, P, uSeed, 1.0);
-  vec4 v2 = pvoronoi(x * 2.0 + w * 0.7, P * 2, uSeed + 5U, 1.0);
-  float cw = mix(0.04, 0.4, uCrackWidth);
-  // big furrows plus a medium crack network that splits the ridges
-  float e = min(v.x, v2.x * 0.55 + 0.12 * (1.0 - uDepth));
-  float ridge = smoothstep(0.0, cw, e);
-  // ridges are rounded: they rise toward the middle of each plate
-  float dome = smoothstep(0.0, cw * 3.5, v.x);
-  float fib = pfbm(uv, ivec2(P.x * 10, max(1, P.y)), 4, uSeed + 3U);
-  float crumb = pfbm(uv, P * 12, 3, uSeed + 77U);
-  float tilt = flaky * dot(v.zw, normalize(hash22(ivec2(v.y * 997.0), uSeed) - 0.5)) * 0.6;
-  float top = 0.5 + 0.28 * dome + 0.1 * v.y + 0.1 * fib * uDetail + 0.07 * crumb * uDetail + tilt;
-  float h = mix(1.0 - uDepth, top, ridge);
-  return Bark(clamp(h, 0.0, 1.0), 1.0 - ridge, v.y, 0.0);
+  float h = top - uDepth * (0.42 * fissure + 0.1 * (1.0 - shoulder));
+  float lichen = smoothstep(0.24, 0.39, flow.x + chip * 0.63) * (1.0 - fissure);
+  return Bark(clamp(h, 0.0, 1.0), fissure, strip.y * 0.45 + flake.y * 0.55, lichen);
 }
-
 #endif
 
 #if STYLE == 2 || STYLE == 3
+// Lenticels are slits centred on scattered points. Darkening the Voronoi
+// borders here would engrave a polygon mesh on the entire trunk.
+float lenticels(vec2 uv, ivec2 P) {
+  vec4 l = pvoronoi(uv * vec2(P), P, uSeed + 9U, 0.9);
+  vec2 q = abs(l.zw) / vec2(0.12 + 0.36 * fract(l.y * 7.0), 0.05 + 0.085 * l.y);
+  return (1.0 - smoothstep(0.45, 1.0, length(q))) * smoothstep(0.36, 0.83, l.y);
+}
+#endif
+
+#if STYLE == 2
 Bark bark_smooth(vec2 uv, ivec2 P) {
   float h = 0.62 + 0.10 * pfbm(uv, ivec2(3, 4), 4, uSeed + 1U) + uDetail * 0.05 * pfbm(uv, P * 6, 3, uSeed + 2U);
-  // horizontal lenticels
-  vec4 l = pvoronoi(uv * vec2(P * ivec2(3, 9)), P * ivec2(3, 9), uSeed + 9U, 0.8);
-  float len = (1.0 - smoothstep(0.08, 0.3, l.x * (1.0 + l.y))) * step(0.55, l.y);
+  float len = lenticels(uv, P * ivec2(3, 9));
   h -= len * 0.18 * uRings;
   // faint wrinkles
   h += 0.04 * uDepth * pnoise(uv * vec2(P.x * 2, P.y * 12), ivec2(P.x * 2, P.y * 12), uSeed + 4U);
@@ -87,22 +77,20 @@ Bark bark_smooth(vec2 uv, ivec2 P) {
 
 #if STYLE == 3
 Bark bark_birch(vec2 uv, ivec2 P) {
-  Bark s = bark_smooth(uv, P);
-  // long horizontal dark dashes
-  ivec2 LP = ivec2(max(1, P.x), max(2, P.y * 7));
-  vec4 l = pvoronoi(uv * vec2(LP), LP, uSeed + 21U, 0.9);
-  float dash = (1.0 - smoothstep(0.04, 0.16, abs(l.w) * 1.6 + (1.0 - abs(l.z)) * 0.05)) * step(0.35, l.y);
-  // black fissured patches
-  float pf = pfbm(uv, ivec2(2, 3), 5, uSeed + 31U) * 0.5 + 0.5;
-  float patchMask = smoothstep(0.62 - uDepth * 0.12, 0.7 - uDepth * 0.12, pf);
-  Bark f = bark_furrowed(uv, P * ivec2(2, 1), 0.0);
-  float h = mix(s.h, f.h * 0.55, patchMask);
-  h -= dash * 0.12 * uRings;
-  // peeling paper strips
-  float peel = smoothstep(0.55, 0.85, pnoise(uv * vec2(4.0, 22.0), ivec2(4, 22), uSeed + 41U) + 0.4);
-  h += peel * 0.05;
-  float crack = max(patchMask * (0.6 + 0.4 * f.crack), dash * uRings);
-  return Bark(clamp(h, 0.0, 1.0), crack, s.cell, patchMask);
+  vec2 p = uv;
+  p.y += uWarp * 0.08 * pfbm(uv, ivec2(3, 3), 4, uSeed + 11U);
+  float grain = pfbm(p, P * ivec2(3, 23), 4, uSeed + 15U);
+  float flake = pfbm(p, isoPeriod(P.x * 9), 3, uSeed + 77U);
+  float paper = pfbm(p, P * ivec2(1, 5), 4, uSeed + 4U);
+  float scar = pfbm(p, ivec2(3, 4), 5, uSeed + 31U) + paper * 0.65 + grain * 0.42 + flake * 0.35;
+  scar += 0.34 * (uDepth - 0.5) + 0.15 * (uCrackWidth - 0.35);
+  float torn = smoothstep(0.24, 0.41, scar);
+  float dash = lenticels(p + vec2(paper * 0.034, grain * 0.007 + flake * 0.002), P * ivec2(2, 9)) * uRings;
+  // A raised paper lip before each break exposes the darker, rough inner bark.
+  float lip = smoothstep(0.12, 0.26, scar) * (1.0 - torn);
+  float h = 0.68 + 0.12 * paper + uDetail * (0.24 * grain + 0.1 * flake) + 0.09 * lip;
+  h -= 0.15 * dash + uDepth * torn * (0.48 + 0.32 * flake);
+  return Bark(clamp(h, 0.0, 1.0), max(torn, dash), 0.5 + paper, torn);
 }
 
 #endif
@@ -123,16 +111,14 @@ Bark bark_fibrous(vec2 uv, ivec2 P) {
 #endif
 
 vec4 bake(vec2 uv) {
-#if STYLE == 1
-  Bark b = bark_furrowed(uv, uPeriod, 1.0);
-#elif STYLE == 2
+#if STYLE == 2
   Bark b = bark_smooth(uv, uPeriod);
 #elif STYLE == 3
   Bark b = bark_birch(uv, uPeriod);
 #elif STYLE == 4
   Bark b = bark_fibrous(uv, uPeriod);
 #else
-  Bark b = bark_braided(uv, uPeriod);
+  Bark b = bark_scales(uv, uPeriod);
 #endif
   return vec4(b.h, b.crack, b.cell, b.patchy);
 }
@@ -151,6 +137,15 @@ uniform float uRoughness, uNormalStrength, uAspect;
 
 struct Bark { float h; float crack; float cell; float patchy; };
 
+// Estimate the occlusion from the height above this texel on either side.
+// Keep the radius fixed in bark space across resolutions.
+float cavity(vec2 uv, float h) {
+  vec2 r = 0.012 / vec2(1.0, uAspect);
+  vec4 rim = vec4(texture(uData, uv + vec2(r.x, 0)).r, texture(uData, uv - vec2(r.x, 0)).r,
+                  texture(uData, uv + vec2(0, r.y)).r, texture(uData, uv - vec2(0, r.y)).r);
+  return dot(max(rim - h, 0.0), vec4(0.25));
+}
+
 vec4 bake(vec2 uv) {
   vec4 d = texture(uData, uv);
   Bark b = Bark(d.r, d.g, d.b, d.a);
@@ -158,7 +153,7 @@ vec4 bake(vec2 uv) {
     float e = 1.0 / uResolution.x;
     float hx = texture(uData, uv + vec2(e, 0.0)).r - texture(uData, uv - vec2(e, 0.0)).r;
     float hy = texture(uData, uv + vec2(0.0, e)).r - texture(uData, uv - vec2(0.0, e)).r;
-    float k = uNormalStrength * 0.02 / (2.0 * e);
+    float k = uNormalStrength * (uStyle == 4 ? 0.02 : 0.012) / (2.0 * e);
     // +Y is image-up = decreasing v
     vec3 n = normalize(vec3(-hx * k, hy * k / uAspect, 1.0));
     return vec4(n * 0.5 + 0.5, 1.0);
@@ -166,31 +161,46 @@ vec4 bake(vec2 uv) {
 
   float low = pfbm(uv, ivec2(2, 3), 4, uSeed + 91U) * 0.5 + 0.5;
   float fine = pfbm(uv, uPeriod * 6, 3, uSeed + 93U) * 0.5 + 0.5;
+  // Fine, isotropic colour and roughness variation even on long strips.
+  int freq = min(12 * uPeriod.x, int(uResolution.x * 0.4));
+  ivec2 porePeriod = ivec2(freq, min(float(freq) * uAspect, uResolution.y * 0.5));
+  float pores = pnoise(uv * vec2(porePeriod), porePeriod, uSeed + 94U);
   float mossMask = 0.0;
   if (uMoss > 0.0) {
     float m = pfbm(uv, ivec2(2, 2), 5, uSeed + 95U) * 0.5 + 0.5 + (1.0 - b.h) * 0.35;
-    mossMask = smoothstep(1.05 - uMoss * 0.75, 1.2 - uMoss * 0.75, m) * (0.6 + 0.4 * fine);
+    mossMask = smoothstep(0.94, 1.05, m + uMoss * 0.75 + pores * 0.18) * min(1.0, 8.0 * uMoss);
   }
 
   if (uOutput == 2) {
-    float ao = mix(0.35, 1.0, smoothstep(0.0, 0.75, b.h));
-    float r = uRoughness + 0.06 * b.crack + 0.05 * mossMask - 0.04 * fine;
-    if (uStyle == 3) r -= 0.18 * (1.0 - b.patchy);
-    if (uStyle == 0) r += 0.05 * b.patchy;
+    float ao = max(0.32, 1.0 - cavity(uv, b.h) * 1.65 - b.crack * 0.18);
+    float r = uRoughness + 0.12 * b.crack + 0.1 * mossMask + 0.16 * (0.45 - fine) + 0.1 * pores;
+    if (uStyle == 3) r += 0.06 * b.patchy;
+    if (uStyle <= 1) r += 0.12 * (0.5 - b.cell) + 0.05 * b.patchy;
     return vec4(ao, clamp(r, 0.04, 1.0), 0.0, 1.0);
   }
 
-  vec3 col = mix(uCrack, uTop, smoothstep(0.12, 0.85, b.h));
-  col = mix(col, uVar, clamp(b.cell * 0.55 + low * 0.45, 0.0, 1.0) * 0.45 * (1.0 - b.crack));
-  // weathered, lighter ridge tops
-  col = mix(col, uVar * 1.15, smoothstep(0.72, 1.0, b.h) * (0.35 + 0.4 * low) * (1.0 - b.crack));
-  col *= 0.88 + 0.24 * fine;
-  if (uStyle == 3) col = mix(col, uCrack * 1.4, b.patchy * 0.85);
-  // pale crustose lichen on ridge tops
-  if (uStyle == 0) col = mix(col, uVar * vec3(1.2, 1.25, 1.15), b.patchy * 0.35);
-  col = mix(col, uMossCol * (0.75 + 0.5 * fine), mossMask * 0.9);
-  col *= mix(0.6, 1.0, smoothstep(0.0, 0.55, b.h));
-  if (uStyle == 0) col *= mix(0.72, 1.05, smoothstep(0.45, 0.85, b.h));
+  vec3 col;
+  if (uStyle <= 1) {
+    // Weathering bleaches the exposed ridges. The normal and the cavity
+    // map already shade their steep sides, so keep colour in the seams.
+    float worn = smoothstep(0.53, 0.9, b.h + (low - 0.5) * 0.6 + pores * 0.19);
+    col = mix(uTop, uVar, worn * (0.35 + 0.35 * b.cell));
+    col *= (uStyle == 0 ? 0.72 : 0.88) * (0.7 + 0.6 * b.cell);
+    col = mix(col, uCrack, clamp(0.75 * b.crack + 0.35 * (1.0 - smoothstep(0.18, 0.7, b.h)), 0.0, 1.0));
+    col = mix(col, uVar * vec3(1.08, 1.18, 1.1), b.patchy * 0.45);
+    col *= 0.65 + 0.7 * fine + 0.42 * pores;
+  } else if (uStyle == 3) {
+    col = mix(uTop, uVar, smoothstep(0.25, 0.93, b.cell + (fine - 0.5) * 0.6));
+    col *= clamp(0.79 + (b.h - 0.68) * 1.7 + (fine - 0.5) * 0.5 + 0.18 * pores, 0.42, 1.12);
+    col = mix(col, uCrack * (0.65 + 1.4 * fine + 0.5 * pores), smoothstep(0.0, 0.9, b.crack));
+  } else {
+    col = mix(uCrack, uTop, smoothstep(0.12, 0.85, b.h));
+    col = mix(col, uVar, clamp(b.cell * 0.55 + low * 0.45, 0.0, 1.0) * 0.45 * (1.0 - b.crack));
+    col = mix(col, uVar * 1.15, smoothstep(0.72, 1.0, b.h) * (0.35 + 0.4 * low) * (1.0 - b.crack));
+    col *= 0.88 + 0.24 * fine;
+    col *= mix(0.6, 1.0, smoothstep(0.0, 0.55, b.h));
+  }
+  col = mix(col, uMossCol * (0.65 + 0.7 * fine + pores * 0.5), mossMask * 0.85);
   return vec4(linearToSrgb(col), 1.0);
 }
 `;

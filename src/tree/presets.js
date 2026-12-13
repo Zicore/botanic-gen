@@ -594,7 +594,7 @@ function nordmannFir() {
   });
   const needles = makeMaterial('leaf', 'Nordmann Fir Bough', {
     kind: 'fir', tintShootTips: true, needleDensity: 0.72, needleLength: 0.135, needleAngle: 69, needleCurve: 0.2, needleWidth: 0.72, sideShoots: 8,
-    colorBase: '#244632', colorTip: '#749462', colorVein: '#4b5139', colorSubsurface: '#829367', colorVariation: 0.42,
+    colorBase: '#203d31', colorTip: '#65885d', colorVein: '#4b5139', colorSubsurface: '#829367', colorVariation: 0.42,
     dryness: 0.015, roughness: 0.56, translucency: 0.36, alphaCutoff: 0.36, variants: 1, resolution: 512,
   });
   // Size follows height on the trunk: the lowest tier clears the ground and the last tier meets the leader.
@@ -863,7 +863,7 @@ function cityShrub() {
   });
   const leaf = lowClump('Shrub Foliage', {
     shape: 'elliptic', width: 0.5, tip: 0.55, serration: 0.15, petiole: 0.08, veins: 6, clumpLeaves: 150, clumpLeafSize: 0.09,
-    colorBase: '#335c25', colorTip: '#47762f', colorVein: '#7ea150', colorSubsurface: '#8fbf3a',
+    colorBase: '#285637', colorTip: '#617d33', colorVein: '#92a85e', colorSubsurface: '#8fbf3a',
     colorVariation: 0.35,
   });
   return build('City Shrub', [bark, leaf], {
@@ -900,7 +900,7 @@ function forestOak() {
   });
   const leaf = lowClump('Oak Foliage', {
     shape: 'obovate', width: 0.58, tip: 0.2, lobes: 5, lobeDepth: 0.45, serration: 0, petiole: 0.06, veins: 6, veinAngle: 48,
-    clumpLeaves: 230, clumpLeafSize: 0.074, clumpWidth: 0.95, colorBase: '#2a4d19', colorTip: '#466f25', colorVein: '#7c9c48',
+    clumpLeaves: 230, clumpLeafSize: 0.074, clumpWidth: 0.95, colorBase: '#29492a', colorTip: '#596f2f', colorVein: '#899758',
     colorSubsurface: '#9ec238', colorVariation: 0.45, dryness: 0.1,
   });
   // The boughs spread wide and their branches fork to the sides, nearly level, so the level
@@ -949,12 +949,12 @@ function forestOak() {
 
 function forestFir() {
   const bark = lowBark('Silver Fir Bark', {
-    style: 'plated', seed: 21, scale: 12, stretch: 2.6, depth: 0.42, crackWidth: 0.2, warp: 0.42, detail: 0.5, moss: 0.08,
+    style: 'plated', seed: 34, scale: 12, stretch: 2.6, depth: 0.42, crackWidth: 0.2, warp: 0.42, detail: 0.5, moss: 0.08,
     colorTop: '#736e63', colorCrack: '#38332e', colorVar: '#867e71', tileSize: 0.7, tileAspect: 1.6,
   });
   const needles = makeMaterial('leaf', 'Fir Bough', {
-    kind: 'fir', needleDensity: 0.78, needleLength: 0.17, needleAngle: 68, needleCurve: 0.15, needleWidth: 0.62, sideShoots: 7,
-    colorBase: '#244532', colorTip: '#4c744e', colorVein: '#596648', colorSubsurface: '#77965c', colorVariation: 0.34,
+    kind: 'fir', tintShootTips: true, needleDensity: 0.78, needleLength: 0.17, needleAngle: 68, needleCurve: 0.15, needleWidth: 0.62, sideShoots: 7,
+    colorBase: '#1a3a31', colorTip: '#628477', colorVein: '#596648', colorSubsurface: '#77965c', colorVariation: 0.34,
     dryness: 0.02, roughness: 0.66, translucency: 0.32, alphaCutoff: 0.36, resolution: 512, variants: 1,
   });
   const bough = (params) => lowCard(needles.id, {
@@ -1014,7 +1014,7 @@ function forestBirch() {
   const leaf = lowClump('Birch Foliage', {
     shape: 'deltoid', width: 0.7, tip: 0.75, serration: 0.55, teeth: 30, petiole: 0.18, veins: 7, veinAngle: 42,
     clumpLeaves: 160, clumpLeafSize: 0.085, clumpWidth: 0.85, twigWidth: 0.2,
-    colorBase: '#3f6623', colorTip: '#557f31', colorVein: '#8aab52', colorSubsurface: '#b9d14a', colorVariation: 0.4, translucency: 0.7,
+    colorBase: '#385e2d', colorTip: '#70883a', colorVein: '#8aab52', colorSubsurface: '#b9d14a', colorVariation: 0.4, translucency: 0.7,
   });
   // A birch's leaves hang from the outer half of its arching branches. Each branch carries a card
   // along that half that bends down with it (twigCard), and hanging shoots leave it to both sides

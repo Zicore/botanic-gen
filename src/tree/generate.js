@@ -687,6 +687,12 @@ function meshTube(spine, node, b, ctx) {
   const v0 = rng.range(0, 8);
   const vScale = 1 / (tileSize * tileAspect);
   const tint = barkTint(rng, G.barkTint);
+  // A slight spiral in the grain keeps e.g. a birch scar from recurring in a
+  // vertical column. Shift the whole ring together to keep the seam closed.
+  // Use arc length so coarsening the mesh leaves the pattern in place.
+  const spiral = isTrunk && mat?.params.style !== 'fibrous'
+    ? (spine.seed & 1 ? 1 : -1) * (mat?.params.warp ?? 0) * Math.min(0.5, 0.22 * tileAspect)
+    : 0;
 
   const ripple = P.ripple ?? (isTrunk ? 0 : 0.03);
   const rippleScale = (P.rippleScale ?? 3) / scale;
@@ -736,6 +742,7 @@ function meshTube(spine, node, b, ctx) {
   for (let i = 0; i < n; i++) {
     const ip = Math.max(0, i - 1), inx = Math.min(n - 1, i + 1);
     const v = v0 + spine.s[i] * vScale;
+    const u = u0 + (v - v0) * spiral;
     const flex = spine.flexAt(spine.length > 0 ? spine.s[i] / spine.length : 0);
     const occl = crotchLen > 0 ? 0.55 + 0.45 * smoothstep(spine.parentRadius * 0.9, crotchLen, spine.s[i]) : 1;
     for (let j = 0; j < ringW; j++) {
@@ -755,7 +762,7 @@ function meshTube(spine, node, b, ctx) {
       tan.copy(dA).addScaledVector(nrm, -dA.dot(nrm));
       if (tan.lengthSq() < 1e-14) tan.crossVectors(spine.T[i], nrm);
       tan.normalize();
-      b.vertex(grid[i * ringW + j], nrm, tan, -1, u0 + (j / radial) * uTiles, v, flex, 0, tint, occl);
+      b.vertex(grid[i * ringW + j], nrm, tan, -1, u + (j / radial) * uTiles, v, flex, 0, tint, occl);
     }
   }
   for (let i = 0; i < n - 1; i++) {

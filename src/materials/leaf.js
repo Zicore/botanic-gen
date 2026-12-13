@@ -2,7 +2,7 @@
 //
 // Stage 1 (Canvas 2D) draws vector layers:
 //   L1: R = blade mask, G = veins, B = blurred mask (edge distance), A = woody parts
-//   L2: R = occlusion from overlapping leaves, G = per-leaf tint, BA = per-leaf tilt
+//   L2: R = exposure within a shoot and contact shadows, G = pigment, BA = surface tilt
 //
 // The tilt is what a photo-scanned cluster atlas gets for free: every leaf faces its own way
 // and is folded along its midrib, so the normal map shades each leaf differently and a flat
@@ -22,7 +22,7 @@ const KINDS = { broadleaf: 0, needles: 1, fir: 1, frond: 2, blade: 3, twig: 4, c
 // every way. One of them may be glossy; the mass of them, at the size a card is seen, is not: what
 // its normal map cannot hold there belongs in the roughness (as when normal maps are mip-mapped),
 // or the top of a crown shows one broad pale highlight.
-const MASS = { twig: 0.3, needles: 0.3, fir: 0.6, clump: 0.7 };
+const MASS = { twig: 0.3, needles: 0.3, fir: 0.52, clump: 0.58 };
 
 // ---------------------------------------------------------------------------
 // Stage 1: vector layers
@@ -96,9 +96,13 @@ function woodStroke(layers, pts, w0, w1) {
   taperedStroke(layers.wood.ctx, pts, w0, w1);
 }
 
-/** Fill colour of the tilt layer for a surface slope (x right, y up in the image), ±1 = 45°. */
+const byte = (x) => Math.round(Math.min(255, Math.max(0, x)));
+const tintColor = (t) => `rgb(${byte(t * 255)},0,0)`;
+
+// Surface slope (x right, y up in the image), ±1 = 45°.
+const slopeByte = (x) => byte(128 + x * 127);
 function tiltColor(x, y) {
-  return `rgb(${Math.round(clamp255(128 + x * 127))},${Math.round(clamp255(128 + y * 127))},0)`;
+  return `rgb(${slopeByte(x)},${slopeByte(y)},0)`;
 }
 
 /** Image-space direction (x right, y up) of a leaf-space vector under a mapper. */
@@ -111,24 +115,21 @@ function imageDir(map, x, y) {
 
 /** Register a new opaque shape on top of everything drawn so far. */
 /** @param {ReturnType<typeof cellMapper>} map */
-function stackShape(layers, path, map, tintValue, shadow = 1, tilt = [0, 0]) {
+function stackShape(layers, path, map, tint, tilt, shadow = 1, exposure = 1) {
   const o = layers.occl.ctx;
   o.save();
   if (shadow > 0) {
     o.shadowColor = `rgba(0,0,0,${0.75 * shadow})`;
     o.shadowBlur = Math.max(2, 0.06 * map.unit);
-    o.shadowOffsetX = 0.012 * map.unit;
-    o.shadowOffsetY = 0.02 * map.unit;
   }
-  o.fillStyle = '#fff';
+  o.fillStyle = tintColor(exposure);
   o.fill(path);
   o.restore();
   layers.mask.ctx.fillStyle = '#fff';
   layers.mask.ctx.fill(path);
-  const g = Math.round(clamp255(tintValue * 255));
-  layers.tint.ctx.fillStyle = `rgb(${g},${g},${g})`;
+  layers.tint.ctx.fillStyle = tint;
   layers.tint.ctx.fill(path);
-  layers.tilt.ctx.fillStyle = tiltColor(tilt[0], tilt[1]);
+  layers.tilt.ctx.fillStyle = tilt;
   layers.tilt.ctx.fill(path);
   for (const l of [layers.veins, layers.wood]) {
     l.ctx.save();
@@ -138,14 +139,14 @@ function stackShape(layers, path, map, tintValue, shadow = 1, tilt = [0, 0]) {
   }
 }
 
-const clamp255 = (x) => Math.min(255, Math.max(0, x));
-
 /**
  * One leaf blade with petiole and veins. `tone` shifts its tint: young leaves at shoot tips are
  * lighter. `shadow`: how strongly it shades what lies below it (0: a leaf of the lowest layer).
+ * `exposure`: visibility of the sky through the other shoots of this card.
+ * `turnX`, `turnY`: slope shared with the other leaves on a curving shoot.
  */
 /** @param {ReturnType<typeof cellMapper>} map */
-function drawBroadleaf(layers, map, p, aspect, rng, tone = 0, shadow = 1) {
+function drawBroadleaf(layers, map, p, aspect, rng, { tone = 0, shadow = 1, exposure = 1, turnX = 0, turnY = 0 } = {}) {
   const pet = p.petiole;
   const bladeLen = 1 - pet - 0.01;
   const q = 0.55 + 0.9 * p.tip;
@@ -158,7 +159,7 @@ function drawBroadleaf(layers, map, p, aspect, rng, tone = 0, shadow = 1) {
   const lobePhase = rng.range(-0.08, 0.08);
   const lobeJitter = Array.from({ length: 12 }, () => 1 + rng.signed() * 0.25);
   const toothPhase = rng.next();
-  // outline steps by the blade's size on the canvas (a multiple of 20: the fold below strides it)
+  // Outline steps by the blade's size on the canvas.
   const N = Math.min(200, Math.max(40, 20 * Math.round((map.unit * bladeLen) / 20)));
 
   const yAt = (s) => pet + s * bladeLen;
@@ -179,7 +180,7 @@ function drawBroadleaf(layers, map, p, aspect, rng, tone = 0, shadow = 1) {
     return Math.max(0, f) * hwMax * widthK * (1 + side * asym);
   };
 
-  const outline = new Path2D();
+  const outline = new Path2D(), left = new Path2D();
   for (let i = 0; i <= N; i++) {
     const s = i / N;
     const P = map.P(cx(s) + hw(s, 1), yAt(s));
@@ -188,30 +189,39 @@ function drawBroadleaf(layers, map, p, aspect, rng, tone = 0, shadow = 1) {
   }
   for (let i = N; i >= 0; i--) {
     const s = i / N;
-    outline.lineTo(...map.P(cx(s) - hw(s, -1), yAt(s)));
+    const pt = map.P(cx(s) - hw(s, -1), yAt(s));
+    outline.lineTo(...pt);
+    if (i === N) left.moveTo(...pt);
+    else left.lineTo(...pt);
   }
   outline.closePath();
+  for (let i = 0; i <= N; i += 20) left.lineTo(...map.P(cx(i / N), yAt(i / N)));
+  left.closePath();
   // each leaf rolls and pitches a little, and its halves fold up from the midrib; the stream is
   // forked so the leaf shapes drawn after this one stay as they were
   const tr = rng.fork(7001, layers.shapes++);
   const ax = imageDir(map, 1, 0), ay = imageDir(map, 0, 1);
   const k = p.leafTilt ?? 1;
-  const roll = tr.signed() * 0.5 * k, pitch = tr.signed() * 0.32 * k, fold = (0.14 + tr.next() * 0.18) * k;
-  const slope = (side) => [ax[0] * (roll - side * fold) + ay[0] * pitch, ax[1] * (roll - side * fold) + ay[1] * pitch];
-  // (in a bough of a hundred leaves each one's own shade is kept small: seen from some way off,
-  // light and dark leaves side by side are a flicker, while the bough's own light and shade,
-  // dark inside and light at its tips, reads as its form)
-  const own = (rng.next() - 0.5) * (p.kind === 'clump' ? 0.3 : 0.7);
-  stackShape(layers, outline, map, Math.min(1, Math.max(0, 0.5 + own + tone)), shadow, slope(1));
-  const left = new Path2D();
-  for (let i = 0; i <= N; i += 4) {
-    const P = map.P(cx(i / N) - hw(i / N, -1), yAt(i / N));
-    if (i === 0) left.moveTo(...P);
-    else left.lineTo(...P);
-  }
-  for (let i = N; i >= 0; i -= 20) left.lineTo(...map.P(cx(i / N), yAt(i / N)));
-  left.closePath();
-  layers.tilt.ctx.fillStyle = tiltColor(...slope(-1));
+  const roll = tr.signed() * 0.63 * k, pitch = tr.signed() * 0.42 * k, fold = (0.17 + tr.next() * 0.21) * k;
+  // Cup the two halves around the vein at the petiole. At the tip both turn down.
+  const from = map.P(0, pet), to = map.P(cx(1), yAt(1));
+  const slope = (side) => {
+    const g = layers.tilt.ctx.createLinearGradient(...from, ...to);
+    const stop = (t, x, y) => g.addColorStop(t, tiltColor(
+      ax[0] * x + ay[0] * y + turnX * k,
+      ax[1] * x + ay[1] * y + turnY * k,
+    ));
+    stop(0, roll - side * fold, pitch - 0.24 * k);
+    stop(0.6, roll - side * fold, pitch);
+    stop(1, roll - side * fold * 0.35, pitch + 0.44 * k);
+    return g;
+  };
+  const own = 0.5 + (rng.next() - 0.5) * (p.kind === 'clump' ? 0.32 : 0.7);
+  const tint = layers.tint.ctx.createLinearGradient(...from, ...to);
+  tint.addColorStop(0, tintColor(own + tone - 0.14));
+  tint.addColorStop(1, tintColor(own + tone + 0.16));
+  stackShape(layers, outline, map, tint, slope(1), shadow, exposure);
+  layers.tilt.ctx.fillStyle = slope(-1);
   layers.tilt.ctx.fill(left);
 
   // petiole
@@ -325,7 +335,11 @@ function drawTwig(layers, map, p, aspect, rng) {
   leaves.push({ x: tx, y: ty, size: L * 0.95, ang: stemDir(1) + rng.signed() * 0.1, order: 2 });
 
   leaves.sort((a, b) => a.order - b.order);
-  for (const lf of leaves) drawBroadleaf(layers, subMapper(map, lf.x, lf.y, lf.ang, lf.size), p, leafAsp, rng);
+  for (const lf of leaves) {
+    const tip = Math.min(1, Math.max(0, lf.order));
+    drawBroadleaf(layers, subMapper(map, lf.x, lf.y, lf.ang, lf.size), p, leafAsp, rng,
+      { tone: (tip - 0.5) * 0.22, exposure: 0.84 + tip * 0.16 });
+  }
 }
 
 /**
@@ -443,12 +457,23 @@ function drawClump(layers, map, p, aspect, rng) {
       const o = sh.at(t);
       const ang = o.ang + (tip ? rng.signed() * 0.25 : (j % 2 ? 1 : -1) * (0.78 + rng.signed() * 0.3));
       const size = L * (0.82 + rng.next() * 0.4) * (1.08 - 0.3 * t);
-      // older shoots and leaf bases lie below; young tips sit on top and are lighter
-      leaves.push({ x: o.x, y: o.y, size, ang: -ang, order: sh.rank + sh.level * 0.35 + t * 0.4, tone: (t - 0.45) * 0.3 + (sh.level - 1) * 0.06, shadow: 1 });
+      // Older leaves sit below the fresh tips. The colour shared by a shoot
+      // survives mipmapping when individual leaves disappear.
+      const tone = (t - 0.45) * 0.3 + (sh.level - 1) * 0.06 + (sh.rank - 0.5) * 0.22;
+      // The shoot arches as a whole. Its leaves turn towards its end,
+      // so their normals still give the shoot volume when filtered together.
+      const turn = (t - 0.35) * 0.58;
+      leaves.push({ x: o.x, y: o.y, size, ang: -ang, order: sh.rank + sh.level * 0.35 + t * 0.4, tone, shadow: 1,
+        turnX: Math.sin(o.ang) * turn, turnY: Math.cos(o.ang) * turn });
     }
   }
   leaves.sort((a, b) => a.order - b.order);
-  for (const lf of leaves) drawBroadleaf(layers, subMapper(map, lf.x, lf.y, lf.ang, lf.size), p, leafAsp, rng, lf.tone, lf.shadow);
+  // The order of the shoots also gives their depth. The entire lower
+  // layer sees less sky, even between contact shadows.
+  for (const lf of leaves) {
+    const exposure = lf.order < 0 ? 0.59 : Math.min(1, 0.74 + 0.2 * lf.order);
+    drawBroadleaf(layers, subMapper(map, lf.x, lf.y, lf.ang, lf.size), p, leafAsp, rng, { ...lf, exposure });
+  }
 }
 
 // Narrowest needle drawn, in texels, and the spacing of the needles on one side of a twig, in
@@ -480,6 +505,7 @@ function drawNeedleShoot(layers, map, p, rng, origin, dir, length, scale, depth)
   const across = 2 * length * map.unit * Math.max(0.35, Math.sin(ang)); // both sides, across the needles
   const room = across / (NEEDLE_GAP * width * (1 + tipW) * 0.5);
   const count = Math.max(6, Math.round(Math.min(p.needleDensity * 170 * length * scale + 8, room)));
+  const tr = rng.fork(7002, layers.shapes++);
   for (let i = 0; i < count; i++) {
     const t = Math.min(1, (i + rng.next() * 0.8) / count);
     const k = Math.min(15, Math.floor(t * 16));
@@ -505,8 +531,16 @@ function drawNeedleShoot(layers, map, p, rng, origin, dir, length, scale, depth)
     taperedStroke(layers.veins.ctx, pts, w * 0.4, w * 0.05);
     const tint = rng.next();
     // The shaded base and fresh tips repeat on each shoot within a fir bough.
-    const g = Math.round(p.tintShootTips ? 18 + 185 * t + 48 * tint : 60 + tint * 140);
-    layers.tint.ctx.fillStyle = `rgb(${g},${g},${g})`;
+    // Most needles are only two texels across. Store their roll alongside the
+    // pigment so it survives across the whole needle without a second stroke.
+    const [x, y] = imageDir(map, d[0], d[1]);
+    const roll = tr.signed() * 0.65, pitch = front ? -0.46 : tr.signed() * 0.28;
+    const sx = slopeByte(x * pitch - y * roll), sy = slopeByte(y * pitch + x * roll);
+    const value = 0.5 + (p.tintShootTips ? (t - 0.5) * 0.62 : 0) + (tint - 0.5) * 0.43;
+    const ramp = layers.tint.ctx.createLinearGradient(...pts[0], ...pts[pts.length - 1]);
+    ramp.addColorStop(0, `rgb(${byte((value - 0.28) * 255)},${sx},${sy})`);
+    ramp.addColorStop(1, `rgb(${byte((value + 0.28) * 255)},${sx},${sy})`);
+    layers.tint.ctx.fillStyle = ramp;
     taperedStroke(layers.tint.ctx, pts, w, w * tipW);
   }
 
@@ -596,7 +630,7 @@ function drawFrond(layers, map, p, aspect, rng) {
       outline.closePath();
       // a frond is V-shaped: the leaflets of each side rise away from the rachis
       const lift = 0.3 + rng.fork(7003, i, side).next() * 0.2;
-      stackShape(layers, outline, map, 0.3 + rng.next() * 0.4, 0.5, [-side * lift, 0]);
+      stackShape(layers, outline, map, tintColor(0.3 + rng.next() * 0.4), tiltColor(-side * lift, 0), 0.5);
       const v = layers.veins.ctx;
       v.globalAlpha = 0.7;
       v.strokeStyle = '#fff';
@@ -633,7 +667,7 @@ function drawBlades(layers, map, p, aspect, rng) {
     });
     for (let j = 20; j >= 0; j--) outline.lineTo(...toPx([center[j][0] - hw(j / 20), center[j][1]]));
     outline.closePath();
-    stackShape(layers, outline, map, 0.3 + rng.next() * 0.4, 0.4);
+    stackShape(layers, outline, map, tintColor(0.3 + rng.next() * 0.4), tiltColor(0, 0), 0.4);
     const v = layers.veins.ctx;
     v.globalAlpha = 0.6;
     v.strokeStyle = '#fff';
@@ -677,13 +711,14 @@ function blurChannel(src, size, radius) {
 
 function drawLayers(p, size) {
   const layout = leafLayout(p);
+  const needles = KINDS[p.kind] === 1;
   const canvases = {
     mask: makeCanvas(size),
     veins: makeCanvas(size),
     wood: makeCanvas(size),
     occl: makeCanvas(size, '#fff'),
     tint: makeCanvas(size, '#808080'),
-    tilt: makeCanvas(size, tiltColor(0, 0)),
+    ...(needles ? {} : { tilt: makeCanvas(size, tiltColor(0, 0)) }),
   };
   const layers = { ...canvases, shapes: 0 }; // shapes: running index of the leaves drawn
   const draw = DRAW[p.kind] || drawBroadleaf;
@@ -706,13 +741,15 @@ function drawLayers(p, size) {
   });
 
   const get = (l) => l.ctx.getImageData(0, 0, size, size).data;
-  const m = get(layers.mask), v = get(layers.veins), w = get(layers.wood), o = get(layers.occl), t = get(layers.tint), tl = get(layers.tilt);
+  const m = get(layers.mask), v = get(layers.veins), w = get(layers.wood), o = get(layers.occl), t = get(layers.tint);
   const n = size * size;
   const maskCh = new Uint8Array(n);
   for (let i = 0; i < n; i++) maskCh[i] = m[i * 4];
   const blurred = blurChannel(maskCh, size, size / 160);
-  // a soft crease along the midrib instead of a hard edge between the two halves
-  const tilt = [0, 1].map((ch) => {
+  // A soft crease along the midrib. For thin needles read tint.gb directly;
+  // even a one-pixel blur would lose most of their roll.
+  const tl = needles ? null : get(layers.tilt);
+  const tilt = tl && [0, 1].map((ch) => {
     for (let i = 0; i < n; i++) maskCh[i] = tl[i * 4 + ch];
     return blurChannel(maskCh, size, size / 420);
   });
@@ -725,8 +762,8 @@ function drawLayers(p, size) {
     l1[i * 4 + 3] = w[i * 4];
     l2[i * 4] = o[i * 4];
     l2[i * 4 + 1] = t[i * 4];
-    l2[i * 4 + 2] = Math.round(tilt[0][i]);
-    l2[i * 4 + 3] = Math.round(tilt[1][i]);
+    l2[i * 4 + 2] = tilt ? Math.round(tilt[0][i]) : t[i * 4 + 1];
+    l2[i * 4 + 3] = tilt ? Math.round(tilt[1][i]) : t[i * 4 + 2];
   }
   return { l1, l2, layout };
 }
@@ -759,7 +796,8 @@ vec4 bake(vec2 uv) {
   float stack = (L2.r - 1.0) * 0.25; // lower leaves sit below the ones covering them
   float tert = tertiary(uv) * L.r;
   float h;
-  if (uKind == 1 || uKind == 3) h = dome * 0.35 + L.g * 0.45 + L.a * 0.6 + stack;
+  if (uKind == 1) h = dome * 0.3 + L.g * 0.25 + L.a * (1.0 - L.r) * 0.48;
+  else if (uKind == 3) h = dome * 0.35 + L.g * 0.45 + L.a * 0.6 + stack;
   else {
     float pucker = pnoise(uv * 64.0, ivec2(64), uSeed + 9U) * 0.05;
     h = dome * 0.45 - L.g * 0.35 - tert * 0.05 + pucker * L.r + L.a * 0.5 * (1.0 - L.r) + stack;
@@ -768,6 +806,13 @@ vec4 bake(vec2 uv) {
   float dn = pfbm(uv, ivec2(5), 5, uSeed + 23U) * 0.5 + 0.5;
   vec4 sp = pvoronoi(uv * 22.0, ivec2(22), uSeed + 29U, 1.0);
   float spot = (1.0 - smoothstep(0.0, 0.05 + 0.1 * sp.y, length(sp.zw))) * step(1.0 - uDryness * 0.35, sp.y);
+  // Damage on a shoot follows the exposed margins and the older leaves.
+  // A single round spot at atlas scale could otherwise span several leaves.
+  if (uKind == 4 || uKind == 1) {
+    float damage = 0.42 * edge + 0.32 * (1.0 - L2.g) + 0.42 * dn + 0.16 * spot;
+    float dry = smoothstep(1.06 - uDryness, 1.28 - uDryness, damage) * L.r * min(1.0, uDryness * 8.0);
+    return vec4(h, tert, dry, dn);
+  }
   float dry = clamp(smoothstep(1.0 - uDryness, 1.25 - uDryness, edge * 0.75 + dn * 0.55) + spot, 0.0, 1.0) * step(0.001, uDryness);
   return vec4(h, tert, dry, dn);
 }
@@ -821,13 +866,25 @@ vec4 bake(vec2 uv) {
   float ly = leafY(uv, cellRnd);
   float edge = 1.0 - smoothstep(0.12, 0.55, L.b);
   float mott = pfbm(uv, ivec2(6), 3, uSeed + 21U);
+  bool spray = uKind == 1 || uKind == 4;
+  // Between needles the stem and the older growth are buried. At the ends of
+  // the spray the blades stand clear of one another and see the whole sky.
+  if (uKind == 1) occl = 1.0 - 0.36 * smoothstep(0.4, 1.0, L.b) * (1.0 - 0.6 * tint);
   float shade = mix(0.5, 1.0, occl);
 
   if (uOutput == 2) {
-    float ao = (1.0 - 0.22 * vein * mask - 0.08 * tert) * shade;
-    float r = uRoughness + 0.12 * dry - 0.06 * vein + 0.05 * mott + 0.14 * (0.5 - tint);
-    if (wood > 0.5 && mask < 0.5) r = max(r, 0.7);
-    r = mix(r, 1.0, uMass);
+    float ao = spray ? (1.0 - 0.12 * vein * mask - 0.05 * tert) * occl
+                     : (1.0 - 0.22 * vein * mask - 0.08 * tert) * shade;
+    float r = uRoughness + 0.12 * dry - 0.06 * vein + 0.05 * mott;
+    if (spray) {
+      // Caldera floors foliage roughness at 0.7. Vary it above that floor
+      // from exposed waxy tips to the rougher old leaves and stems.
+      r = mix(r, 1.0, uMass) + 0.24 * (0.5 - tint) + 0.15 * (1.0 - occl);
+      r = mix(r, max(r, 0.9), wood * (1.0 - mask));
+    } else {
+      r += 0.14 * (0.5 - tint);
+      if (wood > 0.5 && mask < 0.5) r = max(r, 0.7);
+    }
     return vec4(ao, clamp(r, 0.05, 1.0), 0.0, 1.0);
   }
 
@@ -838,20 +895,37 @@ vec4 bake(vec2 uv) {
   }
 
   // in clusters the gradient follows per-leaf tint instead of the card axis
-  vec3 col = mix(uBase, uTip, uKind == 4 ? smoothstep(0.1, 0.95, tint) : smoothstep(0.05, 1.0, ly));
-  if (uKind == 1 && uTintShootTips) col = mix(uBase, uTip, smoothstep(0.24, 1.0, tint) * (0.68 + 0.32 * ly));
-  vec3 yellow = col * vec3(1.35, 1.15, 0.55);
-  col = mix(col, yellow, clamp(cellRnd * 0.6 + (tint - 0.5), 0.0, 1.0) * uVariation * 0.5);
-  col *= 1.0 + (tint - 0.5) * uVariation * (uKind == 4 ? 0.9 : 0.35);
+  float fresh = smoothstep(0.12, 0.94, tint);
+  float ratio = uKind == 4 ? fresh : smoothstep(0.05, 1.0, ly);
+  if (uKind == 1 && uTintShootTips) ratio = fresh * (0.7 + 0.3 * ly);
+  vec3 col = mix(uBase, uTip, ratio);
+  if (spray) {
+    // Keep pigment in albedo so it also colours transmitted light.
+    // Caldera takes only the mean of COLOR_0 as sky visibility.
+    vec3 pigment = mix(vec3(0.52, 0.63, 1.08), vec3(2.1, 1.84, 1.08), fresh);
+    pigment += (cellRnd - 0.5) * vec3(0.6, 0.1, -0.5);
+    col *= mix(vec3(1.0), pigment, uVariation);
+    if (uKind == 1) col *= 0.72 + 0.32 * occl;
+  } else {
+    vec3 yellow = col * vec3(1.35, 1.15, 0.55);
+    col = mix(col, yellow, clamp(cellRnd * 0.6 + (tint - 0.5), 0.0, 1.0) * uVariation * 0.5);
+    col *= 1.0 + (tint - 0.5) * uVariation * 0.35;
+  }
   col *= 1.0 + mott * uVariation * 0.25;
-  col = mix(col, uVein, vein * 0.75 * mask);
-  col = mix(col, uVein, tert * 0.12);
+  // A vein a single texel wide can cover much of a small blade.
+  float veinInk = uKind == 1 ? 0.23 : uKind == 4 ? 0.55 : 0.75;
+  vec3 veinCol = uKind == 4 ? uVein * (0.76 + 0.68 * fresh) : uVein;
+  col = mix(col, veinCol, vein * veinInk * mask);
+  col = mix(col, uVein, tert * (spray ? 0.06 : 0.12));
   col = mix(col, col * vec3(1.18, 1.12, 0.8), edge * 0.35 * mask);
   vec3 dryCol = mix(vec3(0.20, 0.10, 0.03), vec3(0.42, 0.30, 0.08), dn);
   col = mix(col, dryCol, dry * 0.85);
-  vec3 woodCol = uKind == 1 ? uVein : uVein * 0.7;
-  col = mix(woodCol, col, uKind == 1 ? mask : max(mask, 1.0 - wood));
+  vec3 woodCol = spray ? uVein * vec3(0.66, 0.42, 0.32) : uVein * 0.7;
+  col = mix(col, woodCol, spray ? wood * (1.0 - mask) : min(wood, 1.0 - mask));
   col *= shade;
+  // Roll off saturated tips (especially autumn reds) without clipping a single channel.
+  float peak = max(col.r, max(col.g, col.b));
+  if (spray && peak > 0.75) col *= (1.0 - 0.25 * exp(-4.0 * (peak - 0.75))) / peak;
   return vec4(linearToSrgb(col), alpha);
 }
 `;

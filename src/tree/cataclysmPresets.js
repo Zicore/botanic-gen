@@ -70,9 +70,9 @@ function whitePine() {
 }
 
 function tulipPoplar() {
-  const bark = lowBark('Tulip Poplar Bark', { style: 'furrowed', scale: 20, stretch: 5.2, colorTop: '#726c56', colorCrack: '#363126', colorVar: '#827e69' });
+  const bark = lowBark('Tulip Poplar Bark', { style: 'furrowed', seed: 12, scale: 20, stretch: 5.2, colorTop: '#726c56', colorCrack: '#363126', colorVar: '#827e69' });
   const leaf = foliage('Tulip Leaves', { shape: 'deltoid', width: 0.91, lobes: 4, lobeDepth: 0.32, tip: 0.12,
-    clumpLeaves: 150, clumpLeafSize: 0.135, colorBase: '#406033', colorTip: '#77934d', colorVein: '#8b995e', colorSubsurface: '#b2ba62' });
+    clumpLeaves: 150, clumpLeafSize: 0.135, colorBase: '#345942', colorTip: '#7d9546', colorVein: '#96aa62', colorSubsurface: '#b2ba62' });
   return tree('Tulip Poplar', 6102, bark, leaf, { length: 22, radius: 0.45, tilt: 1, gnarl: 0.07, flare: 0.65 }, [
     limb('Ascending scaffolds', { count: 14, start: 0.44, end: 0.97, length: 0.36, lengthCurve: [[0.44, 0.91], [0.62, 1], [1, 0.25]],
       radiusRatio: 0.48, angle: 46, upAttraction: 0.38, gravity: 0.12, gnarl: 0.25 }, [
@@ -92,10 +92,10 @@ function tulipPoplar() {
 }
 
 function swampOak() {
-  const bark = lowBark('Old Oak Bark', { style: 'furrowed', scale: 17, stretch: 5.4, depth: 0.91, moss: 0.23,
+  const bark = lowBark('Old Oak Bark', { style: 'furrowed', seed: 13, scale: 17, stretch: 5.4, depth: 0.91, moss: 0.23,
     colorTop: '#645b4a', colorCrack: '#25221b', colorVar: '#847a63' });
   const leaf = foliage('Oak Leaves', { shape: 'obovate', width: 0.63, lobes: 5, lobeDepth: 0.39, tip: 0.17, serration: 0,
-    clumpWidth: 0.99, clumpLeaves: 150, clumpLeafSize: 0.11, colorBase: '#334d2b', colorTip: '#617944', colorVein: '#84935a', colorSubsurface: '#a7b664' });
+    clumpWidth: 0.99, clumpLeaves: 150, clumpLeafSize: 0.11, colorBase: '#2b4933', colorTip: '#667c51', colorVein: '#99a56b', colorSubsurface: '#a7b664' });
   return tree('Swamp White Oak', 6103, bark, leaf, { length: 10.5, radius: 0.66, tilt: 6, gnarl: 0.43, flare: 1.05, radialSegments: 9 }, [
     limb('Spreading limbs', { count: 8, start: 0.26, end: 0.92, length: 0.72, lengthCurve: [[0.26, 1], [0.58, 0.95], [1, 0.53]],
       angle: 72, angleCurve: [[0.26, 1.14], [1, 0.63]], gnarl: 0.7, radiusRatio: 0.65, collar: 0.8, radialSegments: 5, lengthSegments: 6 }, [
@@ -120,7 +120,7 @@ function redMaple() {
   const bark = lowBark('Maple Bark', { style: 'plated', seed: 17, scale: 11, stretch: 3, depth: 0.5,
     colorTop: '#68655e', colorCrack: '#36332e', colorVar: '#817870' });
   const leaf = foliage('Autumn Maple Leaves', { shape: 'cordate', lobes: 3, lobeDepth: 0.53, width: 0.86, serration: 0.35, tip: 0.7,
-    clumpLeaves: 145, colorBase: '#81382b', colorTip: '#cc6335', colorVein: '#ad6638', colorSubsurface: '#e78c41', colorVariation: 0.6 });
+    clumpLeaves: 145, colorBase: '#782336', colorTip: '#cf6a2c', colorVein: '#b16439', colorSubsurface: '#e78c41', colorVariation: 0.5 });
   return tree('Autumn Red Maple', 6104, bark, leaf, { length: 11.6, radius: 0.32, tilt: 3 }, [
     limb('Low crown forks', { count: 10, start: 0.24, end: 0.93, length: 0.52, angle: 52, upAttraction: 0.46, radiusRatio: 0.57 }, [
       // (a maple's dense rounded crown: every paired branch leafy along its length, a card on it and
@@ -135,9 +135,9 @@ function redMaple() {
 }
 
 function americanElm() {
-  const bark = lowBark('Elm Bark', { style: 'furrowed', scale: 19, stretch: 6.3, warp: 0.62, colorTop: '#675e51', colorCrack: '#2b271f', colorVar: '#867965' });
+  const bark = lowBark('Elm Bark', { style: 'furrowed', seed: 25, scale: 19, stretch: 6.3, warp: 0.62, colorTop: '#675e51', colorCrack: '#2b271f', colorVar: '#867965' });
   const leaf = foliage('Elm Leaves', { shape: 'elliptic', width: 0.57, serration: 0.64, teeth: 35,
-    colorBase: '#315436', colorTip: '#66884b', colorVein: '#85935a', colorSubsurface: '#a9be6a' });
+    colorBase: '#294c3a', colorTip: '#628555', colorVein: '#95a66d', colorSubsurface: '#a9be6a' });
   return tree('American Elm', 6105, bark, leaf, { length: 12.4, radius: 0.46, tilt: 3, flare: 0.85 }, [
     limb('Vase limbs', { count: 9, start: 0.37, end: 0.79, length: 0.85, lengthCurve: [[0, 1], [1, 0.78]], radiusRatio: 0.67,
       angle: 36, gravity: 0.79, gravityCurve: [[0, 0], [0.45, 0.16], [1, 1]], outward: 0.69, upAttraction: 0.09, lengthSegments: 7, radialSegments: 5 }, [
@@ -155,9 +155,9 @@ function americanElm() {
 
 function riverBirch() {
   const bark = lowBark('Peeling Birch Bark', { style: 'birch', seed: 37, scale: 4, stretch: 1.6, rings: 0.74, depth: 0.58,
-    colorTop: '#c7ac8e', colorCrack: '#514135', colorVar: '#e1cbb1', tileSize: 0.62 });
+    colorTop: '#c7ac8e', colorCrack: '#514135', colorVar: '#e1cbb1', roughness: 0.76, tileSize: 0.62 });
   const leaf = foliage('Birch Leaves', { shape: 'deltoid', width: 0.66, serration: 0.55, clumpWidth: 0.8,
-    colorBase: '#4b622a', colorTip: '#889449', colorVein: '#a5a961', colorSubsurface: '#bbc264' });
+    colorBase: '#415c32', colorTip: '#8b9744', colorVein: '#a5a961', colorSubsurface: '#bbc264' });
   return tree('River Birch', 6106, bark, leaf, { count: 3, length: 11.8, lengthVar: 0.2, radius: 0.15, spread: 0.38, splay: 18,
     tilt: 5, gnarl: 0.24, flare: 0.34, flareLobes: 0, radialSegments: 6 }, [
     limb('Fine lateral branches', { count: 13, start: 0.36, end: 0.995, length: 0.29, lengthCurve: [[0.36, 0.95], [0.6, 1], [1, 0.18]],
@@ -170,7 +170,7 @@ function riverBirch() {
 }
 
 function willowBark() {
-  return lowBark('Willow Bark', { style: 'furrowed', scale: 20, stretch: 4.5, moss: 0.21, depth: 0.8,
+  return lowBark('Willow Bark', { style: 'furrowed', seed: 41, scale: 20, stretch: 4.5, moss: 0.21, depth: 0.8,
     colorTop: '#62583e', colorCrack: '#30281e', colorVar: '#847759' });
 }
 
@@ -196,7 +196,7 @@ function fineCrownWillow() {
   const leaf = makeMaterial('leaf', 'Fine Willow Shoots', {
     kind: 'twig', shape: 'lanceolate', resolution: 512, variants: 3, twigLeaves: 21, sideTwigs: 2,
     leafScale: 0.20, width: 0.25, tip: 0.91, twigSpread: 48, twigCurve: 0.46, twigIrregularity: 0.86,
-    twigWidth: 0.21, colorBase: '#40583a', colorTip: '#879854', colorVein: '#83915c', colorSubsurface: '#aebe73',
+    twigWidth: 0.21, colorBase: '#405c48', colorTip: '#819665', colorVein: '#9eae76', colorSubsurface: '#aebe73',
     normalStrength: 0.78, roughness: 0.65, translucency: 0.64, colorVariation: 0.47,
   });
   return tree('Black Willow (Fine Crown)', 6107, willowBark(), leaf, {
@@ -223,8 +223,8 @@ function fineCrownWillow() {
 }
 
 function stormSnag() {
-  const bark = lowBark('Weathered Wood', { style: 'furrowed', scale: 24, stretch: 7, moss: 0.06, depth: 0.66,
-    colorTop: '#858078', colorCrack: '#39352f', colorVar: '#a59b87', normalStrength: 1.5 });
+  const bark = lowBark('Weathered Wood', { style: 'furrowed', seed: 48, scale: 24, stretch: 7, moss: 0.06, depth: 0.66,
+    colorTop: '#817e77', colorCrack: '#39352f', colorVar: '#b1aba0', normalStrength: 1.5 });
   return tree('Storm Snag', 6108, bark, null, { length: 13.5, radius: 0.38, tilt: 7, gnarl: 0.31, flare: 0.63,
     radiusCurve: [[0, 1], [0.4, 0.67], [0.87, 0.27], [1, 0.045]] }, [
     limb('Stripped limbs', { count: 9, start: 0.32, end: 0.94, length: 0.33, lengthVar: 0.39, angle: 59, angleVar: 23,
